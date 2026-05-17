@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>听境 TingJing | 麻将策略教练 v0.5</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">港式/广东无花基础规则 Beta</p>
+          <h1>听境 TingJing</h1>
+        </div>
+        <div class="summary-strip" aria-label="当前手牌摘要">
+          <div>
+            <span>手牌</span>
+            <strong id="hand-count">0</strong>
+          </div>
+          <div>
+            <span>向听</span>
+            <strong id="shanten-value">-</strong>
+          </div>
+          <div>
+            <span>实际进张</span>
+            <strong id="effective-count">-</strong>
+          </div>
+        </div>
+      </header>
+
+      <section class="layout">
+        <section class="input-panel" aria-label="手牌输入">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">策略教练 v0.5</p>
+              <h2>手牌输入</h2>
+            </div>
+            <span id="validity-pill" class="pill neutral">等待录入</span>
+          </div>
+
+          <div id="tile-palette" class="tile-palette"></div>
+
+          <div class="action-row">
+            <button id="calculate-button" class="primary-action" type="button">计算三路线</button>
+            <button id="clear-button" type="button">清空</button>
+          </div>
+
+          <div class="hand-area">
+            <div class="panel-head compact">
+              <h2>当前手牌</h2>
+              <span class="hint">点击手牌可移除</span>
+            </div>
+            <div id="hand-rack" class="hand-rack empty">请选择 13 或 14 张牌</div>
+          </div>
+
+          <section class="rules-panel" aria-label="规则配置">
+            <div class="panel-head compact">
+              <h2>基础规则</h2>
+              <span class="pill neutral">flowers=false</span>
+            </div>
+            <div class="rules-grid">
+              <label class="toggle-row">
+                <input id="allow-chicken" type="checkbox" checked />
+                <span>允许鸡糊</span>
+              </label>
+              <label class="toggle-row">
+                <input id="allow-seven-pairs" type="checkbox" checked />
+                <span>七对潜力</span>
+              </label>
+              <label class="toggle-row">
+                <input id="concealed-adds-fan" type="checkbox" />
+                <span>门清加番</span>
+              </label>
+              <label class="select-row">
+                <span>最低番数</span>
+                <select id="min-fan">
+                  <option value="0">0 Fan</option>
+                  <option value="1">1 Fan</option>
+                  <option value="3">3 Fan</option>
+                </select>
+              </label>
+            </div>
+          </section>
+        </section>
+
+        <section class="result-panel" aria-label="策略结果">
+          <article class="recommend-card">
+            <p class="eyebrow">平衡路线推荐</p>
+            <h2 id="recommend-title">录入 14 张手牌后点击计算</h2>
+            <p id="recommend-copy">13 张手牌会显示向听、进张和番型潜力；14 张手牌会给出三路线弃牌建议。</p>
+          </article>
+
+          <section class="result-section">
+            <div class="panel-head compact">
+              <h2>三路线策略</h2>
+              <span id="route-total" class="pill neutral">0 条</span>
+            </div>
+            <div id="route-grid" class="route-grid">
+              <article class="route-card empty">鸡糊快攻路线等待计算</article>
+              <article class="route-card empty">平衡胡牌路线等待计算</article>
+              <article class="route-card empty">做大牌路线等待计算</article>
+            </div>
+          </section>
+
+          <section class="result-section">
+            <div class="panel-head compact">
+              <h2>番型与进张</h2>
+              <span id="draw-total" class="pill neutral">0 张</span>
+            </div>
+            <div id="fan-summary" class="fan-summary empty">点击计算后显示当前番型或潜力。</div>
+            <div id="effective-draws" class="tile-list empty">点击计算后显示能降低向听的牌。</div>
+          </section>
+
+          <section class="result-section">
+            <div class="panel-head compact">
+              <h2>候选弃牌评分</h2>
+              <span id="candidate-total" class="pill neutral">0 项</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>弃牌</th>
+                    <th>三路线评分</th>
+                    <th>拆解</th>
+                    <th>有效进张</th>
+                    <th>解释</th>
+                  </tr>
+                </thead>
+                <tbody id="candidate-body">
+                  <tr>
+                    <td colspan="5" class="empty-cell">暂无候选</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+      </section>
+    </main>
+
+    <script type="module" src="src/app.mjs"></script>
+  </body>
+</html>
