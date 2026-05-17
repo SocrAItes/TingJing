@@ -1,5 +1,23 @@
 import { formatShanten, validateHand } from "./mahjong/engine.mjs";
 import {
+  compareUserDecision,
+  createReviewSnapshot,
+} from "./mahjong/review.mjs";
+import {
+  createTrainingQuestionFromSnapshot,
+  gradeTrainingAnswer,
+} from "./mahjong/training.mjs";
+import {
+  deleteReviewSnapshot,
+  deleteTrainingQuestion,
+  exportReviewData,
+  importReviewData,
+  loadReviewSnapshots,
+  loadTrainingQuestions,
+  saveReviewSnapshot,
+  saveTrainingQuestion,
+} from "./mahjong/storage.mjs";
+import {
   DEFAULT_RULE_CONFIG,
   STRATEGY_LABELS,
   STRATEGY_MODES,
@@ -24,6 +42,8 @@ import {
   createEmptyCounts,
   expandCounts,
   removeTile,
+  tileIdFromShort,
+  tileShort,
 } from "./mahjong/tiles.mjs";
 
 const TABLE_TARGETS = {
@@ -47,6 +67,10 @@ const state = {
   inputTarget: "hand",
   meldDraft: [],
   lastAnalysis: null,
+  reviews: [],
+  trainingQuestions: [],
+  activeQuestion: null,
+  lastComparison: null,
 };
 
 const els = {
@@ -100,6 +124,26 @@ const els = {
   simulationSeed: document.querySelector("#simulation-seed"),
   runSimulationButton: document.querySelector("#run-simulation-button"),
   simulationSummary: document.querySelector("#simulation-summary"),
+  reviewTitle: document.querySelector("#review-title"),
+  reviewTags: document.querySelector("#review-tags"),
+  reviewNote: document.querySelector("#review-note"),
+  saveReviewButton: document.querySelector("#save-review-button"),
+  reviewSaveStatus: document.querySelector("#review-save-status"),
+  userDiscardSelect: document.querySelector("#user-discard-select"),
+  userModeSelect: document.querySelector("#user-mode-select"),
+  userReason: document.querySelector("#user-reason"),
+  generateReviewButton: document.querySelector("#generate-review-button"),
+  reviewResult: document.querySelector("#review-result"),
+  reviewList: document.querySelector("#review-list"),
+  trainingList: document.querySelector("#training-list"),
+  trainingPanel: document.querySelector("#training-panel"),
+  trainingAnswerSelect: document.querySelector("#training-answer-select"),
+  submitTrainingAnswer: document.querySelector("#submit-training-answer"),
+  trainingResult: document.querySelector("#training-result"),
+  exportDataButton: document.querySelector("#export-data-button"),
+  importDataButton: document.querySelector("#import-data-button"),
+  reviewJsonText: document.querySelector("#review-json-text"),
+  dataIoStatus: document.querySelector("#data-io-status"),
   allowChicken: document.querySelector("#allow-chicken"),
   allowSevenPairs: document.querySelector("#allow-seven-pairs"),
   allowThirteen: document.querySelector("#allow-thirteen"),
@@ -109,11 +153,14 @@ const els = {
 };
 
 function init() {
+  state.reviews = loadReviewSnapshots();
+  state.trainingQuestions = loadTrainingQuestions();
   renderPalette();
   renderHand();
   renderTableState();
   renderMeldDraft();
   renderEmptyResult();
+  renderReviewTraining();
 
   els.inputTarget.addEventListener("change", () => {
     state.inputTarget = els.inputTarget.value;
@@ -124,6 +171,11 @@ function init() {
   });
   els.calculateButton.addEventListener("click", () => calculate());
   els.runSimulationButton.addEventListener("click", runSimulation);
+  els.saveReviewButton.addEventListener("click", saveCurrentReview);
+  els.generateReviewButton.addEventListener("click", generateDecisionReview);
+  els.submitTrainingAnswer.addEventListener("click", submitTrainingAnswer);
+  els.exportDataButton.addEventListener("click", exportReviewTrainingData);
+  els.importDataButton.addEventListener("click", importReviewTrainingData);
   els.clearButton.addEventListener("click", clearHand);
   els.clearTableButton.addEventListener("click", clearTable);
   els.addMeldButton.addEventListener("click", addDraftMeld);
@@ -149,6 +201,17 @@ function readRules() {
     concealedAddsFan: els.concealedAddsFan.checked,
     minFan: Number(els.minFan.value),
   });
+}
+
+function writeRules(rules) {
+  const next = mergeRuleConfig(rules);
+  els.allowChicken.checked = next.allowChickenHand;
+  els.allowSevenPairs.checked = next.allowSevenPairs;
+  els.allowThirteen.checked = next.allowThirteenOrphans;
+  els.quadAsPairs.checked = next.sevenPairsAllowsQuadAsTwoPairs;
+  els.concealedAddsFan.checked = next.concealedAddsFan;
+  els.minFan.value = String(next.minFan);
+  state.rules = next;
 }
 
 function readSimulationConfig() {
@@ -178,6 +241,7 @@ function getReadyHandTiles() {
 function clearHand() {
   state.handCounts = createEmptyCounts();
   state.lastAnalysis = null;
+  state.lastComparison = null;
   renderAllInputs();
   renderEmptyResult();
 }
@@ -186,6 +250,7 @@ function clearTable() {
   state.tableState = createEmptyTableState();
   state.meldDraft = [];
   state.lastAnalysis = null;
+  state.lastComparison = null;
   renderAllInputs();
   renderEmptyResult();
 }
@@ -486,6 +551,7 @@ function calculate(options = {}) {
   renderWaitDetail(analysis);
   renderCandidates(analysis);
   renderSimulationSummary(analysis);
+  renderReviewTraining();
 
   if (analysis.validation.total === getReadyHandTiles()) {
     els.recommendTitle.textContent = `${formatShanten(analysis.current.shanten)}，等待摸牌`;
@@ -814,6 +880,7 @@ function renderErrors(errors) {
   els.effectiveDraws.textContent = "请先修正暗手数量、单牌数量或桌面可见牌数量。";
   renderCandidates({ candidates: [] });
   renderSimulationSummary(null);
+  renderReviewTraining();
 }
 
 function renderEmptyResult() {
@@ -845,6 +912,7 @@ function renderEmptyResult() {
   els.effectiveDraws.textContent = "点击计算后显示扣除全局可见牌后的进张。";
   renderCandidates({ candidates: [] });
   renderSimulationSummary(null);
+  renderReviewTraining();
 }
 
 function riskTone(level) {
@@ -863,6 +931,344 @@ function setPill(el, text, tone) {
 
 function formatPercent(value) {
   return `${Math.round(Number(value ?? 0) * 1000) / 10}%`;
+}
+
+function buildSnapshotFromCurrent(overrides = {}) {
+  const analysis = state.lastAnalysis;
+  return createReviewSnapshot({
+    concealedHand: state.handCounts,
+    selfMelds: getSelfMelds(),
+    tableState: state.tableState,
+    ruleConfig: state.rules,
+    simulationConfig: readSimulationConfig(),
+    strategyResult: analysis,
+    simulationResult: analysis?.simulation ?? null,
+    selectedMode: overrides.selectedMode ?? els.userModeSelect.value,
+    title: overrides.title ?? els.reviewTitle.value,
+    tags: overrides.tags ?? els.reviewTags.value,
+    note: overrides.note ?? els.reviewNote.value,
+  });
+}
+
+function saveCurrentReview() {
+  if (!state.lastAnalysis?.ok) calculate();
+  if (!state.lastAnalysis?.ok) {
+    setReviewStatus("请先得到合法牌局分析后再保存。", "bad");
+    return;
+  }
+  const snapshot = buildSnapshotFromCurrent();
+  const result = saveReviewSnapshot(snapshot);
+  if (!result.ok) {
+    setReviewStatus(result.error ?? "保存失败。", "bad");
+    return;
+  }
+  state.reviews = loadReviewSnapshots();
+  setReviewStatus("已保存到复盘列表。", "good");
+  renderReviewTraining();
+}
+
+function generateDecisionReview() {
+  if (!state.lastAnalysis?.ok) calculate();
+  if (!state.lastAnalysis?.ok || !state.lastAnalysis.candidates.length) {
+    setReviewStatus("当前没有可对比的候选弃牌。", "bad");
+    return;
+  }
+  const discard = els.userDiscardSelect.value;
+  const mode = els.userModeSelect.value;
+  const snapshot = buildSnapshotFromCurrent({ selectedMode: mode });
+  const comparison = compareUserDecision(snapshot, {
+    discard,
+    mode,
+    reason: els.userReason.value,
+  });
+  snapshot.userDecision = {
+    discard,
+    reason: els.userReason.value,
+    mode,
+  };
+  snapshot.review = {
+    grade: comparison.grade,
+    score: comparison.score,
+    summary: comparison.summary,
+    differences: comparison.differences,
+    missedOpportunities: comparison.missedOpportunities,
+    riskWarnings: comparison.riskWarnings,
+  };
+  const result = saveReviewSnapshot(snapshot);
+  if (!result.ok) {
+    setReviewStatus(result.error ?? "复盘保存失败。", "bad");
+    return;
+  }
+  state.lastComparison = comparison;
+  state.reviews = loadReviewSnapshots();
+  setReviewStatus("已生成复盘并保存。", comparison.grade === "mistake" ? "warn" : "good");
+  renderReviewTraining();
+}
+
+function openReview(id) {
+  const snapshot = state.reviews.find((item) => item.id === id);
+  if (!snapshot) return;
+  state.handCounts = [...snapshot.state.concealedHand];
+  state.tableState = snapshot.state.tableState;
+  writeRules(snapshot.state.ruleConfig);
+  state.lastComparison = snapshot.review?.score !== null ? snapshot.review : null;
+  renderAllInputs();
+  calculate();
+  setReviewStatus("已还原复盘场景。", "good");
+}
+
+function removeReview(id) {
+  const result = deleteReviewSnapshot(id);
+  state.reviews = loadReviewSnapshots();
+  if (result.ok) setReviewStatus("复盘已删除。", "neutral");
+  renderReviewTraining();
+}
+
+function createTrainingFromReview(id) {
+  const snapshot = state.reviews.find((item) => item.id === id);
+  if (!snapshot) return;
+  const question = createTrainingQuestionFromSnapshot(snapshot, {
+    mode: snapshot.userDecision?.mode ?? snapshot.analysis?.selectedMode ?? STRATEGY_MODES.BALANCED,
+    includeSimulation: true,
+    allowMultipleAcceptedAnswers: true,
+  });
+  if (question.errors?.length) {
+    setReviewStatus(question.errors.join(" "), "bad");
+    return;
+  }
+  const result = saveTrainingQuestion(question);
+  if (!result.ok) {
+    setReviewStatus(result.error ?? "训练题保存失败。", "bad");
+    return;
+  }
+  state.trainingQuestions = loadTrainingQuestions();
+  setReviewStatus("已从复盘生成训练题。", "good");
+  renderReviewTraining();
+}
+
+function openTrainingQuestion(id) {
+  state.activeQuestion = state.trainingQuestions.find((item) => item.id === id) ?? null;
+  renderReviewTraining();
+}
+
+function removeTrainingQuestion(id) {
+  const result = deleteTrainingQuestion(id);
+  state.trainingQuestions = loadTrainingQuestions();
+  if (state.activeQuestion?.id === id) state.activeQuestion = null;
+  if (result.ok) setDataIoStatus("训练题已删除。", "neutral");
+  renderReviewTraining();
+}
+
+function submitTrainingAnswer() {
+  if (!state.activeQuestion) return;
+  const graded = gradeTrainingAnswer(state.activeQuestion, els.trainingAnswerSelect.value);
+  els.trainingResult.className = `legality-card ${graded.grade === "wrong" ? "" : "empty"}`;
+  els.trainingResult.innerHTML = `
+    <strong>${graded.grade === "correct" ? "正确" : graded.grade === "acceptable" ? "可接受" : "需要复盘"}，${graded.score} 分</strong>
+    <p>${graded.explanation}</p>
+  `;
+}
+
+function exportReviewTrainingData() {
+  els.reviewJsonText.value = exportReviewData();
+  setDataIoStatus("已导出复盘和训练题 JSON。", "good");
+}
+
+function importReviewTrainingData() {
+  const result = importReviewData(els.reviewJsonText.value);
+  state.reviews = loadReviewSnapshots();
+  state.trainingQuestions = loadTrainingQuestions();
+  const tone = result.ok ? "good" : "bad";
+  setDataIoStatus(
+    result.ok
+      ? `导入复盘 ${result.importedReviews} 条，训练题 ${result.importedTrainingQuestions} 道，跳过 ${result.skipped} 项。${result.errors.join(" ")}`
+      : result.errors.join(" "),
+    tone,
+  );
+  renderReviewTraining();
+}
+
+function renderReviewTraining() {
+  renderDecisionControls();
+  renderReviewResult();
+  renderReviewList();
+  renderTrainingList();
+  renderTrainingPanel();
+}
+
+function renderDecisionControls() {
+  const candidates = state.lastAnalysis?.candidates ?? [];
+  els.saveReviewButton.disabled = !state.lastAnalysis?.ok;
+  els.generateReviewButton.disabled = !state.lastAnalysis?.ok || !candidates.length;
+  els.userDiscardSelect.innerHTML = candidates.length
+    ? candidates
+        .map((candidate) => `<option value="${tileShort(candidate.discardId)}">${candidate.discardLabel}</option>`)
+        .join("")
+    : `<option value="">等待候选弃牌</option>`;
+}
+
+function renderReviewResult() {
+  const comparison = state.lastComparison;
+  if (!comparison) {
+    els.reviewResult.className = "legality-card empty";
+    els.reviewResult.textContent = "选择实际弃牌并生成复盘后，这里会显示评分、差异、风险提醒和错过机会。";
+    return;
+  }
+  const grade = comparison.grade ?? "unknown";
+  const score = comparison.score ?? "-";
+  const differences = comparison.differences ?? [];
+  const warnings = comparison.riskWarnings ?? [];
+  const misses = comparison.missedOpportunities ?? [];
+  els.reviewResult.className = "legality-card";
+  els.reviewResult.innerHTML = `
+    <strong id="review-score-pill">${reviewGradeLabel(grade)}，${score} 分</strong>
+    <p>${comparison.summary}</p>
+    <div class="review-chips">
+      ${differences.map((item) => `<span class="score-chip">${item.label}: ${item.explanation}</span>`).join("")}
+      ${warnings.map((item) => `<span class="score-chip">${item}</span>`).join("")}
+      ${misses.map((item) => `<span class="score-chip">${item}</span>`).join("")}
+    </div>
+  `;
+}
+
+function renderReviewList() {
+  if (!state.reviews.length) {
+    els.reviewList.className = "history-list empty";
+    els.reviewList.textContent = "还没有复盘。保存当前场景后会出现在这里。";
+    return;
+  }
+  els.reviewList.className = "history-list";
+  els.reviewList.innerHTML = state.reviews
+    .slice(0, 12)
+    .map(
+      (review) => `
+        <article class="history-item">
+          <div>
+            <strong>${review.title}</strong>
+            <span>${formatDate(review.createdAt)} · ${review.review?.score ?? "未评分"} 分</span>
+            <div>${(review.tags ?? []).map((tag) => `<span class="score-chip">${tag}</span>`).join("")}</div>
+          </div>
+          <div class="history-actions">
+            <button class="text-action" type="button" data-open-review="${review.id}">打开</button>
+            <button class="text-action" type="button" data-create-training="${review.id}">生成训练题</button>
+            <button class="text-action" type="button" data-delete-review="${review.id}">删除</button>
+          </div>
+        </article>
+      `,
+    )
+    .join("");
+  els.reviewList.querySelectorAll("[data-open-review]").forEach((button) => {
+    button.addEventListener("click", () => openReview(button.dataset.openReview));
+  });
+  els.reviewList.querySelectorAll("[data-create-training]").forEach((button) => {
+    button.addEventListener("click", () => createTrainingFromReview(button.dataset.createTraining));
+  });
+  els.reviewList.querySelectorAll("[data-delete-review]").forEach((button) => {
+    button.addEventListener("click", () => removeReview(button.dataset.deleteReview));
+  });
+}
+
+function renderTrainingList() {
+  if (!state.trainingQuestions.length) {
+    els.trainingList.className = "history-list empty";
+    els.trainingList.textContent = "还没有训练题。可以从复盘历史生成。";
+    return;
+  }
+  els.trainingList.className = "history-list";
+  els.trainingList.innerHTML = state.trainingQuestions
+    .slice(0, 12)
+    .map(
+      (question) => `
+        <article class="history-item">
+          <div>
+            <strong>${question.prompt}</strong>
+            <span>${formatDate(question.createdAt)} · ${difficultyLabel(question.difficulty)}</span>
+            <div>${(question.tags ?? []).slice(0, 5).map((tag) => `<span class="score-chip">${tag}</span>`).join("")}</div>
+          </div>
+          <div class="history-actions">
+            <button class="text-action" type="button" data-open-training="${question.id}">开始练习</button>
+            <button class="text-action" type="button" data-delete-training="${question.id}">删除</button>
+          </div>
+        </article>
+      `,
+    )
+    .join("");
+  els.trainingList.querySelectorAll("[data-open-training]").forEach((button) => {
+    button.addEventListener("click", () => openTrainingQuestion(button.dataset.openTraining));
+  });
+  els.trainingList.querySelectorAll("[data-delete-training]").forEach((button) => {
+    button.addEventListener("click", () => removeTrainingQuestion(button.dataset.deleteTraining));
+  });
+}
+
+function renderTrainingPanel() {
+  const question = state.activeQuestion;
+  if (!question) {
+    els.trainingPanel.className = "training-panel empty";
+    els.trainingPanel.innerHTML = "从训练题库选择一道题后开始练习。";
+    els.trainingAnswerSelect.innerHTML = `<option value="">暂无题目</option>`;
+    els.submitTrainingAnswer.disabled = true;
+    els.trainingResult.className = "legality-card empty";
+    els.trainingResult.textContent = "提交答案后显示解析。";
+    return;
+  }
+  const tileIds = expandCounts(question.state.concealedHand);
+  const uniqueTiles = [...new Set(tileIds)];
+  els.trainingPanel.className = "training-panel";
+  els.trainingPanel.innerHTML = `
+    <strong>${question.prompt}</strong>
+    <div class="mini-rack">${tileIds.map(renderStaticTile).join("")}</div>
+    <p>${difficultyLabel(question.difficulty)} · ${(question.tags ?? []).slice(0, 5).join(" / ")}</p>
+  `;
+  els.trainingAnswerSelect.innerHTML = uniqueTiles
+    .map((id) => `<option value="${tileShort(id)}">${TILE_TYPES[id].label}</option>`)
+    .join("");
+  els.submitTrainingAnswer.disabled = false;
+  els.trainingResult.className = "legality-card empty";
+  els.trainingResult.textContent = "选择一张暗手牌提交后，再显示答案解析。";
+}
+
+function renderStaticTile(id) {
+  const tile = TILE_TYPES[id];
+  return `<span class="mini-tile" data-suit="${tile.suit}">${tile.label}</span>`;
+}
+
+function setReviewStatus(message, tone) {
+  els.reviewSaveStatus.textContent = message;
+  els.reviewSaveStatus.className = `pill ${tone}`;
+}
+
+function setDataIoStatus(message, tone) {
+  els.dataIoStatus.textContent = message;
+  els.dataIoStatus.className = `pill ${tone}`;
+}
+
+function reviewGradeLabel(grade) {
+  return {
+    excellent: "优秀",
+    good: "合理",
+    risky: "偏冒险",
+    mistake: "明显失误",
+    unknown: "无法判断",
+  }[grade] ?? "未评分";
+}
+
+function difficultyLabel(difficulty) {
+  return {
+    easy: "简单",
+    medium: "中等",
+    hard: "困难",
+  }[difficulty] ?? "未分级";
+}
+
+function formatDate(value) {
+  if (!value) return "未知时间";
+  return new Date(value).toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 init();

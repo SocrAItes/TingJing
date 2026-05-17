@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>听境 TingJing | 蒙特卡洛策略 v1.0</title>
+    <title>听境 TingJing | 复盘训练 v1.1</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -11,7 +11,7 @@
       <header class="page-header">
         <div>
           <p class="eyebrow">港式/广东无花基础规则 Beta</p>
-          <h1>听境 TingJing v1.0</h1>
+          <h1>听境 TingJing v1.1</h1>
         </div>
         <div class="summary-strip" aria-label="当前牌局摘要">
           <div>
@@ -289,6 +289,91 @@
               <button id="run-simulation-button" class="primary-action simulation-action" type="button">运行模拟</button>
             </div>
             <div id="simulation-summary" class="legality-card empty">当前模拟为自家牌效抽样，不包含完整四家博弈和真实对手策略。先计算候选弃牌，再运行模拟。</div>
+          </section>
+
+          <section class="result-section" aria-label="复盘保存">
+            <div class="panel-head compact">
+              <h2>复盘保存</h2>
+              <span id="review-save-status" class="pill neutral">未保存</span>
+            </div>
+            <div class="review-form">
+              <label class="select-row">
+                <span>标题</span>
+                <input id="review-title" type="text" placeholder="一向听平衡选择" />
+              </label>
+              <label class="select-row">
+                <span>标签</span>
+                <input id="review-tags" type="text" placeholder="一向听, 防守" />
+              </label>
+              <label class="review-note-row">
+                <span>备注</span>
+                <textarea id="review-note" rows="3" placeholder="记录当时局势或你的判断"></textarea>
+              </label>
+              <button id="save-review-button" class="primary-action simulation-action" type="button">保存当前场景</button>
+            </div>
+
+            <div class="review-form decision-form">
+              <label class="select-row">
+                <span>实际弃牌</span>
+                <select id="user-discard-select">
+                  <option value="">等待候选弃牌</option>
+                </select>
+              </label>
+              <label class="select-row">
+                <span>当时路线</span>
+                <select id="user-mode-select">
+                  <option value="quickWin">鸡糊快攻</option>
+                  <option value="balanced" selected>平衡胡牌</option>
+                  <option value="bigHand">做大牌</option>
+                  <option value="defense">防守优先</option>
+                </select>
+              </label>
+              <label class="review-note-row">
+                <span>我的理由</span>
+                <textarea id="user-reason" rows="3" placeholder="例如：想先抢听，觉得这张较安全"></textarea>
+              </label>
+              <button id="generate-review-button" class="text-action" type="button">生成复盘</button>
+            </div>
+            <div id="review-result" class="legality-card empty">选择实际弃牌并生成复盘后，这里会显示评分、差异、风险提醒和错过机会。</div>
+          </section>
+
+          <section class="result-section" aria-label="复盘历史">
+            <div class="panel-head compact">
+              <h2>复盘历史</h2>
+              <span class="pill neutral">本地保存</span>
+            </div>
+            <div id="review-list" class="history-list empty">还没有复盘。保存当前场景后会出现在这里。</div>
+          </section>
+
+          <section class="result-section" aria-label="训练题库">
+            <div class="panel-head compact">
+              <h2>训练题库</h2>
+              <span class="pill neutral">复盘生成</span>
+            </div>
+            <div id="training-list" class="history-list empty">还没有训练题。可以从复盘历史生成。</div>
+            <div id="training-panel" class="training-panel empty">从训练题库选择一道题后开始练习。</div>
+            <div class="review-form training-answer-row">
+              <label class="select-row">
+                <span>我的答案</span>
+                <select id="training-answer-select">
+                  <option value="">暂无题目</option>
+                </select>
+              </label>
+              <button id="submit-training-answer" class="text-action" type="button">提交答案</button>
+            </div>
+            <div id="training-result" class="legality-card empty">提交答案后显示解析。</div>
+          </section>
+
+          <section class="result-section" aria-label="数据导入导出">
+            <div class="panel-head compact">
+              <h2>数据导入 / 导出</h2>
+              <span id="data-io-status" class="pill neutral">未操作</span>
+            </div>
+            <div class="review-form io-actions">
+              <button id="export-data-button" class="text-action" type="button">导出复盘和训练题</button>
+              <button id="import-data-button" class="text-action" type="button">导入 JSON</button>
+            </div>
+            <textarea id="review-json-text" class="json-box" rows="7" placeholder="导出的 JSON 会显示在这里，也可以粘贴 JSON 后导入。"></textarea>
           </section>
 
           <section class="result-section">

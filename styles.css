@@ -782,6 +782,125 @@ td {
   margin: 0 5px 5px 0;
 }
 
+.review-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  gap: 10px;
+  margin-bottom: 12px;
+  align-items: start;
+}
+
+.review-form .primary-action,
+.review-form .text-action {
+  min-height: 40px;
+}
+
+.review-note-row {
+  display: grid;
+  gap: 6px;
+  grid-column: 1 / -1;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  padding: 8px 10px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.review-note-row textarea,
+.json-box {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px;
+  font: inherit;
+  line-height: 1.45;
+}
+
+.decision-form,
+.training-answer-row,
+.io-actions {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.history-list {
+  display: grid;
+  gap: 10px;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.history-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  padding: 12px;
+}
+
+.history-item strong {
+  display: block;
+  color: var(--accent-strong);
+  margin-bottom: 4px;
+}
+
+.history-item span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.review-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.training-panel {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  padding: 12px;
+}
+
+.training-panel strong {
+  color: var(--accent-strong);
+}
+
+.training-panel p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.json-box {
+  min-height: 150px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+}
+
 .breakdown-grid {
   display: flex;
   flex-wrap: wrap;
@@ -814,6 +933,18 @@ tr:last-child td {
   .simulation-controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .review-form {
+    grid-template-columns: 1fr;
+  }
+
+  .history-item {
+    grid-template-columns: 1fr;
+  }
+
+  .history-actions {
+    justify-content: flex-start;
+  }
 }
 
 @media (max-width: 560px) {
@@ -843,7 +974,8 @@ tr:last-child td {
   .meld-zone,
   .meld-controls,
   .meld-draft-line,
-  .simulation-controls {
+  .simulation-controls,
+  .review-form {
     grid-template-columns: 1fr;
   }
 
