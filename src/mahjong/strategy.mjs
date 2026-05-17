@@ -3,17 +3,30 @@ import {
   calculateShanten,
   estimateStructureLoss,
   formatShanten,
-  isStandardWinningHand,
   validateHand,
 } from "./engine.mjs";
 import {
+  DEFAULT_RULE_CONFIG,
+  normalizeRuleConfig,
+} from "./rules.mjs";
+import {
+  THIRTEEN_ORPHAN_IDS,
+  getSuitProfile,
+} from "./patterns.mjs";
+import {
+  analyzeWaits,
+  analyzeWinningHand,
+  makeVisibleCounts,
+} from "./scoring.mjs";
+import {
   TILE_TYPES,
-  cloneCounts,
   countTiles,
   createEmptyCounts,
   removeTile,
   tileLabel,
 } from "./tiles.mjs";
+
+export { DEFAULT_RULE_CONFIG };
 
 export const STRATEGY_MODES = {
   QUICK_WIN: "quickWin",
@@ -27,26 +40,12 @@ export const STRATEGY_LABELS = {
   [STRATEGY_MODES.BIG_HAND]: "做大牌",
 };
 
-export const DEFAULT_RULE_CONFIG = {
-  flowers: false,
-  allowChickenHand: true,
-  minFan: 0,
-  allowSevenPairs: true,
-  concealedAddsFan: false,
-  selfDrawAddsFan: false,
-};
-
 export function mergeRuleConfig(config = {}) {
-  return {
-    ...DEFAULT_RULE_CONFIG,
-    ...config,
-    flowers: false,
-    minFan: Number(config.minFan ?? DEFAULT_RULE_CONFIG.minFan),
-  };
+  return normalizeRuleConfig(config);
 }
 
 export function analyzeStrategy(counts, options = {}) {
-  const rules = mergeRuleConfig(options.rules);
+  const rules = normalizeRuleConfig(options.rules);
   const extraVisibleCounts = options.extraVisibleCounts ?? createEmptyCounts();
   const validation = validateHand(counts);
 
@@ -57,21 +56,25 @@ export function analyzeStrategy(counts, options = {}) {
       validation,
       current: null,
       fanResult: null,
+      winAnalysis: null,
       candidates: [],
       routes: createEmptyRoutes(),
       errors: validation.errors,
     };
   }
 
-  const visibleCounts = validation.counts.map((count, id) =>
-    Math.min(4, count + (extraVisibleCounts[id] ?? 0)),
-  );
+  const visibleCounts = makeVisibleCounts(validation.counts, extraVisibleCounts);
   const currentShanten = calculateShanten(validation.counts);
   const effectiveDraws = calculateEffectiveDraws(validation.counts, visibleCounts);
-  const fanResult = identifyBasicFans(validation.counts, rules);
+  const winAnalysis = analyzeWinningHand(validation.counts, options.context ?? {}, rules);
+  const currentWaitAnalysis =
+    validation.total === 13
+      ? analyzeWaits(validation.counts, visibleCounts, rules, options.context ?? {})
+      : null;
+  const fanResult = identifyBasicFans(validation.counts, rules, options.context ?? {});
   const candidates =
     validation.total === 14
-      ? buildStrategyCandidates(validation.counts, visibleCounts, rules)
+      ? buildStrategyCandidates(validation.counts, visibleCounts, rules, options.context ?? {})
       : [];
   const routes = pickRoutes(candidates);
 
@@ -82,9 +85,11 @@ export function analyzeStrategy(counts, options = {}) {
     current: {
       shanten: currentShanten,
       effectiveDraws,
-      isWinning: isStandardWinningHand(validation.counts),
+      isWinning: winAnalysis.isWinning,
+      waitAnalysis: currentWaitAnalysis,
     },
     fanResult,
+    winAnalysis,
     candidates,
     routes,
     errors: [],
@@ -92,100 +97,58 @@ export function analyzeStrategy(counts, options = {}) {
 }
 
 export function identifyBasicFans(counts, rulesInput = {}, context = {}) {
-  const rules = mergeRuleConfig(rulesInput);
-  const isWinning = isStandardWinningHand(counts);
-  const names = [];
-  let fan = 0;
+  const rules = normalizeRuleConfig(rulesInput);
+  const win = analyzeWinningHand(counts, context, rules);
 
-  if (!isWinning) {
-    const potential = evaluateFanPotential(counts, rules);
+  if (!win.isWinning) {
     return {
       isWinning: false,
       names: [],
       fan: 0,
       isChickenHand: false,
       legal: false,
-      potential,
+      potential: evaluateFanPotential(counts, rules),
       reason: "当前尚未胡牌，只显示番型潜力。",
+      winType: null,
+      winTypeLabel: null,
     };
   }
 
-  const flush = getFlushProfile(counts);
-  if (flush.type === "pure") {
-    names.push("清一色");
-    fan += 7;
-  } else if (flush.type === "mixed") {
-    names.push("混一色");
-    fan += 3;
-  }
-
-  const patterns = findWinningPatterns(counts);
-  if (patterns.some((pattern) => pattern.melds.every((meld) => meld.type === "sequence") && pattern.pairId < 27)) {
-    names.push("平胡");
-    fan += 1;
-  }
-
-  if (patterns.some((pattern) => pattern.melds.every((meld) => meld.type === "triplet"))) {
-    names.push("碰碰胡");
-    fan += 3;
-  }
-
-  const valueTriplets = [27, 28, 29, 30, 31, 32, 33].filter((id) => counts[id] >= 3);
-  valueTriplets.forEach((id) => {
-    names.push(`${tileLabel(id)}刻`);
-    fan += 1;
-  });
-
-  if (rules.concealedAddsFan && !context.openMelds) {
-    names.push("门清");
-    fan += 1;
-  }
-
-  if (rules.selfDrawAddsFan && context.selfDraw) {
-    names.push("自摸");
-    fan += 1;
-  }
-
-  const structuralNames = names.filter((name) => name !== "门清" && name !== "自摸");
-  const isChickenHand = structuralNames.length === 0;
-  if (isChickenHand) {
-    names.push("鸡糊");
-  }
-
-  const legal = isChickenHand
-    ? rules.allowChickenHand && rules.minFan === 0
-    : fan >= rules.minFan;
-
   return {
-    isWinning,
-    names,
-    fan,
-    isChickenHand,
-    legal,
+    isWinning: true,
+    names: win.patterns.map((pattern) => pattern.label),
+    fan: win.totalFan,
+    isChickenHand: win.isChickenHand,
+    legal: win.isLegalWin,
     potential: evaluateFanPotential(counts, rules),
-    reason: legal
-      ? `当前 ${fan} Fan，达到最低 ${rules.minFan} Fan。`
-      : isChickenHand
-        ? "当前是鸡糊；本规则下鸡糊不可胡或最低番数不为 0。"
-        : `当前 ${fan} Fan，未达到最低 ${rules.minFan} Fan。`,
+    reason: win.legalityReason,
+    winType: win.winType,
+    winTypeLabel: win.winTypeLabel,
   };
 }
 
 export function evaluateFanPotential(counts, rulesInput = {}) {
-  const rules = mergeRuleConfig(rulesInput);
-  const flush = getFlushProfile(counts);
-  const pairCount = counts.filter((count) => count >= 2).length;
+  const rules = normalizeRuleConfig(rulesInput);
+  const flush = getSuitProfile(counts);
+  const pairSlots = counts.reduce((sum, count) => {
+    if (count === 4 && rules.sevenPairsAllowsQuadAsTwoPairs) {
+      return sum + 2;
+    }
+    return sum + (count >= 2 ? 1 : 0);
+  }, 0);
   const tripletCount = counts.filter((count) => count >= 3).length;
   const honorPairCount = counts.filter((count, id) => id >= 27 && count >= 2).length;
+  const orphanUnique = THIRTEEN_ORPHAN_IDS.filter((id) => counts[id] > 0).length;
+  const orphanHasPair = THIRTEEN_ORPHAN_IDS.some((id) => counts[id] >= 2);
   const labels = [];
   const notes = [];
   let score = 12;
 
-  if (flush.type === "pure") {
+  if (flush.isPureOneSuit) {
     labels.push("清一色");
     notes.push("全手牌集中在一个花色，没有字牌。");
     score += 48;
-  } else if (flush.type === "mixed") {
+  } else if (flush.isMixedOneSuit) {
     labels.push("混一色");
     notes.push("只有一个数字花色并带字牌。");
     score += 38;
@@ -195,16 +158,22 @@ export function evaluateFanPotential(counts, rulesInput = {}) {
     score += 24;
   }
 
-  if (tripletCount >= 2 || pairCount >= 4) {
+  if (tripletCount >= 2 || pairSlots >= 4) {
     labels.push("碰碰胡潜力");
     notes.push("对子或刻子密度较高。");
-    score += tripletCount * 10 + Math.max(0, pairCount - 2) * 5;
+    score += tripletCount * 10 + Math.max(0, pairSlots - 2) * 5;
   }
 
-  if (rules.allowSevenPairs && pairCount >= 4) {
+  if (rules.allowSevenPairs && pairSlots >= 4) {
     labels.push("七对潜力");
     notes.push("对子数量已接近七对路线。");
-    score += 18;
+    score += 22;
+  }
+
+  if (rules.allowThirteenOrphans && orphanUnique >= 10) {
+    labels.push("十三幺潜力");
+    notes.push(`幺九字牌已有 ${orphanUnique} 种${orphanHasPair ? "，且已有对子" : ""}。`);
+    score += orphanUnique * 3 + (orphanHasPair ? 8 : 0);
   }
 
   if (honorPairCount > 0) {
@@ -223,13 +192,14 @@ export function evaluateFanPotential(counts, rulesInput = {}) {
     labels: [...new Set(labels)],
     notes,
     score: clamp(Math.round(score), 0, 100),
-    pairCount,
+    pairCount: pairSlots,
     tripletCount,
     flush,
+    orphanUnique,
   };
 }
 
-function buildStrategyCandidates(counts, visibleCounts, rules) {
+function buildStrategyCandidates(counts, visibleCounts, rules, context) {
   const candidates = [];
 
   for (let discardId = 0; discardId < 34; discardId += 1) {
@@ -240,49 +210,37 @@ function buildStrategyCandidates(counts, visibleCounts, rules) {
     const afterDiscard = removeTile(counts, discardId);
     const shantenAfter = calculateShanten(afterDiscard);
     const effectiveDraws = calculateEffectiveDraws(afterDiscard, visibleCounts);
+    const waitAnalysis = analyzeWaits(afterDiscard, visibleCounts, rules, context);
     const fanPotential = evaluateFanPotential(afterDiscard, rules);
     const structureLoss = estimateStructureLoss(counts, discardId);
     const breakdown = scoreCandidateParts({
       shantenAfter,
       effectiveDraws,
+      waitAnalysis,
       fanPotential,
       structureLoss,
       rules,
     });
-    const routeScores = {
-      [STRATEGY_MODES.QUICK_WIN]: Math.round(
-        breakdown.speed * 0.54 + breakdown.effective * 0.31 + breakdown.ruleFit * 0.1 + breakdown.structure * 0.05,
-      ),
-      [STRATEGY_MODES.BALANCED]: Math.round(
-        breakdown.speed * 0.33 +
-          breakdown.effective * 0.25 +
-          breakdown.fanPotential * 0.24 +
-          breakdown.structure * 0.1 +
-          breakdown.ruleFit * 0.08,
-      ),
-      [STRATEGY_MODES.BIG_HAND]: Math.round(
-        breakdown.fanPotential * 0.52 +
-          breakdown.structure * 0.18 +
-          breakdown.speed * 0.14 +
-          breakdown.effective * 0.1 +
-          breakdown.ruleFit * 0.06,
-      ),
-    };
+    const routeScores = scoreRoutes(breakdown, rules, waitAnalysis);
 
     candidates.push({
       discardId,
       discardLabel: tileLabel(discardId),
       shantenAfter,
       effectiveDraws,
+      waitAnalysis,
       fanPotential,
       structureLoss,
       breakdown,
       routeScores,
+      winTypes: [...new Set(waitAnalysis.waits.map((wait) => wait.winTypeLabel))],
+      ruleState: describeRuleState(waitAnalysis, rules),
       explanations: {
         [STRATEGY_MODES.QUICK_WIN]: explainCandidate(STRATEGY_MODES.QUICK_WIN, {
           discardId,
           shantenAfter,
           effectiveDraws,
+          waitAnalysis,
           fanPotential,
           structureLoss,
           breakdown,
@@ -292,6 +250,7 @@ function buildStrategyCandidates(counts, visibleCounts, rules) {
           discardId,
           shantenAfter,
           effectiveDraws,
+          waitAnalysis,
           fanPotential,
           structureLoss,
           breakdown,
@@ -301,6 +260,7 @@ function buildStrategyCandidates(counts, visibleCounts, rules) {
           discardId,
           shantenAfter,
           effectiveDraws,
+          waitAnalysis,
           fanPotential,
           structureLoss,
           breakdown,
@@ -314,6 +274,7 @@ function buildStrategyCandidates(counts, visibleCounts, rules) {
     return (
       right.routeScores[STRATEGY_MODES.BALANCED] -
         left.routeScores[STRATEGY_MODES.BALANCED] ||
+      right.waitAnalysis.totalRemainingLegal - left.waitAnalysis.totalRemainingLegal ||
       left.shantenAfter - right.shantenAfter ||
       right.effectiveDraws.remainingCount - left.effectiveDraws.remainingCount ||
       left.discardId - right.discardId
@@ -321,17 +282,26 @@ function buildStrategyCandidates(counts, visibleCounts, rules) {
   });
 }
 
-function scoreCandidateParts({ shantenAfter, effectiveDraws, fanPotential, structureLoss, rules }) {
+function scoreCandidateParts({ shantenAfter, effectiveDraws, waitAnalysis, fanPotential, structureLoss, rules }) {
   const speed = clamp(100 - Math.max(0, shantenAfter) * 28, 0, 100);
   const effective = clamp(effectiveDraws.remainingCount * 4 + effectiveDraws.draws.length * 5, 0, 100);
+  const legalWaits = clamp(
+    waitAnalysis.totalRemainingLegal * 18 + waitAnalysis.legalWaitCount * 10,
+    0,
+    100,
+  );
+  const illegalPenalty = clamp(waitAnalysis.illegalWaitCount * 18, 0, 60);
   const structure = clamp(100 - structureLoss * 12, 0, 100);
   const fanScore = fanPotential.score;
+  const specialWin = specialPotentialScore(fanPotential);
   const ruleFit =
-    rules.allowChickenHand && rules.minFan === 0
-      ? 92
-      : fanScore >= 38
-        ? 82
-        : 48;
+    waitAnalysis.legalWaitCount > 0
+      ? 95
+      : waitAnalysis.illegalWaitCount > 0
+        ? 20
+        : rules.allowChickenHand && rules.minFan === 0
+          ? 82
+          : clamp(fanScore, 20, 82);
 
   return {
     speed: Math.round(speed),
@@ -339,6 +309,43 @@ function scoreCandidateParts({ shantenAfter, effectiveDraws, fanPotential, struc
     fanPotential: Math.round(fanScore),
     structure: Math.round(structure),
     ruleFit: Math.round(ruleFit),
+    legalWaits: Math.round(legalWaits),
+    illegalPenalty: Math.round(illegalPenalty),
+    specialWin: Math.round(specialWin),
+  };
+}
+
+function scoreRoutes(breakdown, rules, waitAnalysis) {
+  const chickenPenalty =
+    rules.minFan > 0 && waitAnalysis.illegalWaitCount > 0 && waitAnalysis.legalWaitCount === 0
+      ? 28
+      : 0;
+
+  return {
+    [STRATEGY_MODES.QUICK_WIN]: clamp(Math.round(
+      breakdown.speed * 0.34 +
+        breakdown.effective * 0.24 +
+        breakdown.legalWaits * 0.29 +
+        breakdown.ruleFit * 0.13 -
+        chickenPenalty,
+    ), 0, 100),
+    [STRATEGY_MODES.BALANCED]: clamp(Math.round(
+      breakdown.speed * 0.24 +
+        breakdown.effective * 0.19 +
+        breakdown.legalWaits * 0.27 +
+        breakdown.fanPotential * 0.16 +
+        breakdown.structure * 0.09 +
+        breakdown.ruleFit * 0.05 -
+        breakdown.illegalPenalty * 0.25,
+    ), 0, 100),
+    [STRATEGY_MODES.BIG_HAND]: clamp(Math.round(
+      breakdown.fanPotential * 0.38 +
+        breakdown.specialWin * 0.2 +
+        breakdown.structure * 0.14 +
+        breakdown.legalWaits * 0.13 +
+        breakdown.speed * 0.09 +
+        breakdown.effective * 0.06,
+    ), 0, 100),
   };
 }
 
@@ -348,6 +355,7 @@ function pickRoutes(candidates) {
     const best = [...candidates].sort((left, right) => {
       return (
         right.routeScores[mode] - left.routeScores[mode] ||
+        right.waitAnalysis.totalRemainingLegal - left.waitAnalysis.totalRemainingLegal ||
         left.shantenAfter - right.shantenAfter ||
         right.effectiveDraws.remainingCount - left.effectiveDraws.remainingCount
       );
@@ -365,22 +373,24 @@ function pickRoutes(candidates) {
 }
 
 function buildRouteSummary(mode, candidate) {
+  const waits = candidate.waitAnalysis;
   if (mode === STRATEGY_MODES.QUICK_WIN) {
-    return `打 ${candidate.discardLabel} 后为 ${formatShanten(candidate.shantenAfter)}，实际进张 ${candidate.effectiveDraws.remainingCount} 张，优先保证速度。`;
+    return `打 ${candidate.discardLabel} 后为 ${formatShanten(candidate.shantenAfter)}，合法听口 ${waits.legalWaitCount} 种，合法剩余 ${waits.totalRemainingLegal} 张。`;
   }
   if (mode === STRATEGY_MODES.BIG_HAND) {
-    return `打 ${candidate.discardLabel} 保留 ${candidate.fanPotential.labels.join("、")}，大牌潜力 ${candidate.breakdown.fanPotential}。`;
+    return `打 ${candidate.discardLabel} 保留 ${candidate.fanPotential.labels.join("、")}，特殊牌型分 ${candidate.breakdown.specialWin}。`;
   }
-  return `打 ${candidate.discardLabel}，速度 ${candidate.breakdown.speed}、进张 ${candidate.breakdown.effective}、番型 ${candidate.breakdown.fanPotential} 较均衡。`;
+  return `打 ${candidate.discardLabel}，速度 ${candidate.breakdown.speed}、合法听口 ${waits.legalWaitCount}、番型 ${candidate.breakdown.fanPotential} 较均衡。`;
 }
 
 function explainCandidate(mode, data) {
-  const { discardId, shantenAfter, effectiveDraws, fanPotential, structureLoss, breakdown, rules } = data;
+  const { discardId, shantenAfter, effectiveDraws, waitAnalysis, fanPotential, structureLoss, breakdown, rules } = data;
   const drawText = formatDraws(effectiveDraws);
+  const waitText = formatWaits(waitAnalysis);
   const ruleText =
     rules.allowChickenHand && rules.minFan === 0
       ? "当前规则允许 0 Fan 鸡糊，快攻路线可成立。"
-      : `当前最低 ${rules.minFan} Fan，鸡糊需要转成有番路线。`;
+      : `当前最低 ${rules.minFan} Fan，单纯鸡糊听口不可胡，需要转为有番路线。`;
   const structureText =
     structureLoss <= 2
       ? "这张牌对现有搭子破坏较小。"
@@ -389,14 +399,14 @@ function explainCandidate(mode, data) {
         : "会拆掉较强连接，需要确认收益足够。";
 
   if (mode === STRATEGY_MODES.QUICK_WIN) {
-    return `快攻建议打 ${tileLabel(discardId)}：打后 ${formatShanten(shantenAfter)}，${drawText}${ruleText}`;
+    return `快攻建议打 ${tileLabel(discardId)}：打后 ${formatShanten(shantenAfter)}，${drawText}${waitText}${ruleText}`;
   }
 
   if (mode === STRATEGY_MODES.BIG_HAND) {
-    return `大牌路线打 ${tileLabel(discardId)}：保留 ${fanPotential.labels.join("、")}，番型潜力 ${breakdown.fanPotential}。${structureText}`;
+    return `大牌路线打 ${tileLabel(discardId)}：保留 ${fanPotential.labels.join("、")}，特殊牌型分 ${breakdown.specialWin}。${waitText}${structureText}`;
   }
 
-  return `平衡建议打 ${tileLabel(discardId)}：打后 ${formatShanten(shantenAfter)}，${drawText}番型保留 ${fanPotential.labels.join("、")}，${structureText}`;
+  return `平衡建议打 ${tileLabel(discardId)}：打后 ${formatShanten(shantenAfter)}，${drawText}${waitText}番型保留 ${fanPotential.labels.join("、")}，${structureText}`;
 }
 
 function formatDraws(effectiveDraws) {
@@ -410,91 +420,43 @@ function formatDraws(effectiveDraws) {
   return `有效进张 ${drawNames}，实际剩余 ${effectiveDraws.remainingCount} 张。`;
 }
 
+function formatWaits(waitAnalysis) {
+  if (!waitAnalysis.waits.length) {
+    return "";
+  }
+  return `合法听口 ${waitAnalysis.legalWaitCount} 种，非法听口 ${waitAnalysis.illegalWaitCount} 种。`;
+}
+
+function describeRuleState(waitAnalysis, rules) {
+  if (!waitAnalysis.waits.length) {
+    return "未听牌";
+  }
+  if (waitAnalysis.legalWaitCount > 0 && waitAnalysis.illegalWaitCount === 0) {
+    return "听口均合法";
+  }
+  if (waitAnalysis.legalWaitCount > 0) {
+    return "部分听口合法";
+  }
+  return rules.minFan > 0 ? "听口不达最低番" : "听口不合法";
+}
+
+function specialPotentialScore(fanPotential) {
+  const labels = fanPotential.labels.join(" ");
+  let score = 0;
+  if (labels.includes("七对")) score += 24;
+  if (labels.includes("十三幺")) score += 30;
+  if (labels.includes("清一色")) score += 28;
+  if (labels.includes("混一色")) score += 22;
+  if (labels.includes("碰碰胡")) score += 20;
+  return clamp(score, 0, 100);
+}
+
 function createEmptyRoutes() {
   return {
     [STRATEGY_MODES.QUICK_WIN]: null,
     [STRATEGY_MODES.BALANCED]: null,
     [STRATEGY_MODES.BIG_HAND]: null,
   };
-}
-
-function getFlushProfile(counts) {
-  const suitCounts = { wan: 0, tong: 0, suo: 0 };
-  let honorCount = 0;
-
-  counts.forEach((count, id) => {
-    const tile = TILE_TYPES[id];
-    if (tile.suit in suitCounts) {
-      suitCounts[tile.suit] += count;
-    } else {
-      honorCount += count;
-    }
-  });
-
-  const suitedCounts = Object.values(suitCounts);
-  const suitedKinds = suitedCounts.filter((count) => count > 0).length;
-  const suitedTotal = suitedCounts.reduce((sum, count) => sum + count, 0);
-  const dominantSuitCount = Math.max(...suitedCounts);
-  const dominantSuitRatio = suitedTotal ? dominantSuitCount / suitedTotal : 0;
-
-  return {
-    type:
-      suitedKinds === 1 && honorCount === 0
-        ? "pure"
-        : suitedKinds === 1 && honorCount > 0
-          ? "mixed"
-          : "none",
-    suitCounts,
-    honorCount,
-    dominantSuitCount,
-    dominantSuitRatio,
-  };
-}
-
-function findWinningPatterns(counts) {
-  if (countTiles(counts) % 3 !== 2) {
-    return [];
-  }
-
-  const patterns = [];
-  for (let pairId = 0; pairId < 34; pairId += 1) {
-    if (counts[pairId] < 2) {
-      continue;
-    }
-    const rest = cloneCounts(counts);
-    rest[pairId] -= 2;
-    collectMeldPatterns(rest, [], pairId, patterns);
-  }
-  return patterns;
-}
-
-function collectMeldPatterns(counts, melds, pairId, patterns) {
-  const first = counts.findIndex((count) => count > 0);
-  if (first === -1) {
-    patterns.push({ pairId, melds });
-    return;
-  }
-
-  if (counts[first] >= 3) {
-    counts[first] -= 3;
-    collectMeldPatterns(counts, [...melds, { type: "triplet", id: first }], pairId, patterns);
-    counts[first] += 3;
-  }
-
-  if (first < 27 && first % 9 <= 6 && counts[first + 1] > 0 && counts[first + 2] > 0) {
-    counts[first] -= 1;
-    counts[first + 1] -= 1;
-    counts[first + 2] -= 1;
-    collectMeldPatterns(
-      counts,
-      [...melds, { type: "sequence", ids: [first, first + 1, first + 2] }],
-      pairId,
-      patterns,
-    );
-    counts[first] += 1;
-    counts[first + 1] += 1;
-    counts[first + 2] += 1;
-  }
 }
 
 function clamp(value, min, max) {

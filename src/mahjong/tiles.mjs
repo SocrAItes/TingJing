@@ -83,9 +83,19 @@ export function tileLabel(id) {
   return TILE_TYPES[id].label;
 }
 
+export function tileShort(id) {
+  assertTileId(id);
+  return TILE_TYPES[id].short;
+}
+
 export function isSuited(id) {
   assertTileId(id);
   return id < 27;
+}
+
+export function isTerminalOrHonor(id) {
+  assertTileId(id);
+  return id >= 27 || id % 9 === 0 || id % 9 === 8;
 }
 
 export function canStartSequence(id) {

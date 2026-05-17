@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>听境 TingJing | 麻将策略教练 v0.5</title>
+    <title>听境 TingJing | 规则合法性 v0.6</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -11,7 +11,7 @@
       <header class="page-header">
         <div>
           <p class="eyebrow">港式/广东无花基础规则 Beta</p>
-          <h1>听境 TingJing</h1>
+          <h1>听境 TingJing v0.6</h1>
         </div>
         <div class="summary-strip" aria-label="当前手牌摘要">
           <div>
@@ -42,7 +42,7 @@
           <div id="tile-palette" class="tile-palette"></div>
 
           <div class="action-row">
-            <button id="calculate-button" class="primary-action" type="button">计算三路线</button>
+            <button id="calculate-button" class="primary-action" type="button">计算合法性</button>
             <button id="clear-button" type="button">清空</button>
           </div>
 
@@ -66,7 +66,15 @@
               </label>
               <label class="toggle-row">
                 <input id="allow-seven-pairs" type="checkbox" checked />
-                <span>七对潜力</span>
+                <span>允许七对</span>
+              </label>
+              <label class="toggle-row">
+                <input id="allow-thirteen" type="checkbox" checked />
+                <span>允许十三幺</span>
+              </label>
+              <label class="toggle-row">
+                <input id="quad-as-pairs" type="checkbox" checked />
+                <span>四张算两对</span>
               </label>
               <label class="toggle-row">
                 <input id="concealed-adds-fan" type="checkbox" />
@@ -93,6 +101,14 @@
 
           <section class="result-section">
             <div class="panel-head compact">
+              <h2>胡牌合法性</h2>
+              <span id="win-status-pill" class="pill neutral">未计算</span>
+            </div>
+            <div id="win-legality" class="legality-card empty">点击计算后显示当前手牌是否可胡、胡牌类型、番型和规则原因。</div>
+          </section>
+
+          <section class="result-section">
+            <div class="panel-head compact">
               <h2>三路线策略</h2>
               <span id="route-total" class="pill neutral">0 条</span>
             </div>
@@ -114,6 +130,14 @@
 
           <section class="result-section">
             <div class="panel-head compact">
+              <h2>听牌详情</h2>
+              <span id="wait-status-pill" class="pill neutral">0 口</span>
+            </div>
+            <div id="wait-detail" class="wait-detail empty">13 张听牌或候选弃牌进入听牌后，显示每张胡牌是否合法。</div>
+          </section>
+
+          <section class="result-section">
+            <div class="panel-head compact">
               <h2>候选弃牌评分</h2>
               <span id="candidate-total" class="pill neutral">0 项</span>
             </div>
@@ -123,14 +147,16 @@
                   <tr>
                     <th>弃牌</th>
                     <th>三路线评分</th>
+                    <th>合法听口</th>
+                    <th>胡牌类型</th>
                     <th>拆解</th>
-                    <th>有效进张</th>
+                    <th>规则状态</th>
                     <th>解释</th>
                   </tr>
                 </thead>
                 <tbody id="candidate-body">
                   <tr>
-                    <td colspan="5" class="empty-cell">暂无候选</td>
+                    <td colspan="7" class="empty-cell">暂无候选</td>
                   </tr>
                 </tbody>
               </table>

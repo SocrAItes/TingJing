@@ -34,13 +34,19 @@ const els = {
   recommendCopy: document.querySelector("#recommend-copy"),
   routeTotal: document.querySelector("#route-total"),
   routeGrid: document.querySelector("#route-grid"),
+  winStatusPill: document.querySelector("#win-status-pill"),
+  winLegality: document.querySelector("#win-legality"),
   fanSummary: document.querySelector("#fan-summary"),
+  waitStatusPill: document.querySelector("#wait-status-pill"),
+  waitDetail: document.querySelector("#wait-detail"),
   drawTotal: document.querySelector("#draw-total"),
   effectiveDraws: document.querySelector("#effective-draws"),
   candidateTotal: document.querySelector("#candidate-total"),
   candidateBody: document.querySelector("#candidate-body"),
   allowChicken: document.querySelector("#allow-chicken"),
   allowSevenPairs: document.querySelector("#allow-seven-pairs"),
+  allowThirteen: document.querySelector("#allow-thirteen"),
+  quadAsPairs: document.querySelector("#quad-as-pairs"),
   concealedAddsFan: document.querySelector("#concealed-adds-fan"),
   minFan: document.querySelector("#min-fan"),
 };
@@ -52,7 +58,7 @@ function init() {
 
   els.calculateButton.addEventListener("click", calculate);
   els.clearButton.addEventListener("click", clearHand);
-  [els.allowChicken, els.allowSevenPairs, els.concealedAddsFan, els.minFan].forEach((control) => {
+  [els.allowChicken, els.allowSevenPairs, els.allowThirteen, els.quadAsPairs, els.concealedAddsFan, els.minFan].forEach((control) => {
     control.addEventListener("change", () => {
       state.rules = readRules();
       if (state.lastAnalysis) {
@@ -66,6 +72,8 @@ function readRules() {
   return mergeRuleConfig({
     allowChickenHand: els.allowChicken.checked,
     allowSevenPairs: els.allowSevenPairs.checked,
+    allowThirteenOrphans: els.allowThirteen.checked,
+    sevenPairsAllowsQuadAsTwoPairs: els.quadAsPairs.checked,
     concealedAddsFan: els.concealedAddsFan.checked,
     minFan: Number(els.minFan.value),
   });
@@ -183,8 +191,10 @@ function calculate() {
   }
 
   renderEffectiveDraws(analysis.current.effectiveDraws);
+  renderWinLegality(analysis);
   renderFanSummary(analysis);
   renderRoutes(analysis);
+  renderWaitDetail(analysis);
   renderCandidates(analysis);
 
   if (analysis.validation.total === 13) {
@@ -198,6 +208,28 @@ function calculate() {
     els.recommendTitle.textContent = `平衡建议打 ${balanced.discardLabel}`;
     els.recommendCopy.textContent = balanced.explanations[STRATEGY_MODES.BALANCED];
   }
+}
+
+function renderWinLegality(analysis) {
+  const win = analysis.winAnalysis;
+  if (!win?.isWinning) {
+    setPill(els.winStatusPill, "当前不可胡", "warn");
+    els.winLegality.className = "legality-card";
+    els.winLegality.innerHTML = `
+      <strong>当前手牌未成胡</strong>
+      <span>${analysis.validation.total === 13 ? "13 张手牌请查看听牌详情。" : "14 张手牌当前不可胡，可参考三路线弃牌。"}</span>
+      <p>${win?.legalityReason ?? "当前手牌未成胡牌。"}</p>
+    `;
+    return;
+  }
+
+  setPill(els.winStatusPill, win.isLegalWin ? "当前可胡" : "当前不可胡", win.isLegalWin ? "good" : "bad");
+  els.winLegality.className = "legality-card";
+  els.winLegality.innerHTML = `
+    <strong>${win.winTypeLabel}，${win.totalFan} Fan</strong>
+    <span>${win.patterns.map((pattern) => pattern.label).join("、")}</span>
+    <p>${win.legalityReason}</p>
+  `;
 }
 
 function renderRoutes(analysis) {
@@ -258,6 +290,39 @@ function renderFanSummary(analysis) {
   `;
 }
 
+function renderWaitDetail(analysis) {
+  const waitAnalysis =
+    analysis.current.waitAnalysis ??
+    analysis.routes[STRATEGY_MODES.BALANCED]?.candidate?.waitAnalysis ??
+    null;
+
+  if (!waitAnalysis?.waits?.length) {
+    setPill(els.waitStatusPill, "0 口", "neutral");
+    els.waitDetail.className = "wait-detail empty";
+    els.waitDetail.textContent = "当前没有可展示的胡牌听口。";
+    return;
+  }
+
+  setPill(
+    els.waitStatusPill,
+    `合法 ${waitAnalysis.legalWaitCount} / 非法 ${waitAnalysis.illegalWaitCount}`,
+    waitAnalysis.legalWaitCount > 0 ? "good" : "bad",
+  );
+  els.waitDetail.className = "wait-detail";
+  els.waitDetail.innerHTML = waitAnalysis.waits
+    .map(
+      (wait) => `
+        <div class="wait-row ${wait.isLegalWin ? "legal" : "illegal"}">
+          <strong>${wait.label}</strong>
+          <span>剩 ${wait.remaining} 张，${wait.winTypeLabel}，${wait.totalFan} Fan</span>
+          <span class="pill ${wait.isLegalWin ? "good" : "bad"}">${wait.isLegalWin ? "可胡" : "不可胡"}</span>
+          <p>${wait.reason}</p>
+        </div>
+      `,
+    )
+    .join("");
+}
+
 function renderEffectiveDraws(effectiveDraws) {
   els.drawTotal.textContent = `${effectiveDraws.remainingCount} 张`;
   els.drawTotal.className = `pill ${effectiveDraws.remainingCount > 0 ? "good" : "neutral"}`;
@@ -279,7 +344,7 @@ function renderCandidates(analysis) {
   if (!analysis.candidates.length) {
     els.candidateTotal.textContent = "0 项";
     els.candidateTotal.className = "pill neutral";
-    els.candidateBody.innerHTML = `<tr><td colspan="5" class="empty-cell">14 张手牌时显示候选弃牌评分</td></tr>`;
+    els.candidateBody.innerHTML = `<tr><td colspan="7" class="empty-cell">14 张手牌时显示候选弃牌评分</td></tr>`;
     return;
   }
 
@@ -291,13 +356,26 @@ function renderCandidates(analysis) {
         <tr>
           <td><strong>${candidate.discardLabel}</strong><br><span class="muted">${formatShanten(candidate.shantenAfter)}</span></td>
           <td>${renderRouteScores(candidate)}</td>
+          <td>${renderWaitStats(candidate.waitAnalysis)}</td>
+          <td>${candidate.winTypes.length ? candidate.winTypes.join("、") : "未听牌"}</td>
           <td>${renderBreakdown(candidate.breakdown)}</td>
-          <td>${candidate.effectiveDraws.remainingCount} 张<br>${formatDrawLabels(candidate.effectiveDraws.draws)}</td>
+          <td>${candidate.ruleState}<br><span class="muted">${candidate.effectiveDraws.remainingCount} 张进张</span></td>
           <td>${candidate.explanations[STRATEGY_MODES.BALANCED]}</td>
         </tr>
       `,
     )
     .join("");
+}
+
+function renderWaitStats(waitAnalysis) {
+  if (!waitAnalysis.waits.length) {
+    return `<span class="muted">0 口</span>`;
+  }
+  return `
+    <span class="score-chip">合法 ${waitAnalysis.legalWaitCount}</span>
+    <span class="score-chip">剩余 ${waitAnalysis.totalRemainingLegal}</span>
+    <span class="score-chip">非法 ${waitAnalysis.illegalWaitCount}</span>
+  `;
 }
 
 function renderRouteScores(candidate) {
@@ -324,8 +402,14 @@ function renderErrors(errors) {
   els.routeTotal.textContent = "0 条";
   els.routeTotal.className = "pill bad";
   els.routeGrid.innerHTML = `<article class="route-card empty">请先修正手牌数量或单牌数量</article>`;
+  setPill(els.winStatusPill, "未通过", "bad");
+  els.winLegality.className = "legality-card empty";
+  els.winLegality.textContent = "手牌合法后显示胡牌合法性。";
   els.fanSummary.className = "fan-summary empty";
   els.fanSummary.textContent = "规则与番型将在手牌合法后显示。";
+  setPill(els.waitStatusPill, "0 口", "bad");
+  els.waitDetail.className = "wait-detail empty";
+  els.waitDetail.textContent = "手牌合法后显示听牌详情。";
   els.drawTotal.textContent = "0 张";
   els.drawTotal.className = "pill bad";
   els.effectiveDraws.className = "tile-list empty";
@@ -343,8 +427,14 @@ function renderEmptyResult() {
     <article class="route-card empty">平衡胡牌路线等待计算</article>
     <article class="route-card empty">做大牌路线等待计算</article>
   `;
+  setPill(els.winStatusPill, "未计算", "neutral");
+  els.winLegality.className = "legality-card empty";
+  els.winLegality.textContent = "点击计算后显示当前手牌是否可胡、胡牌类型、番型和规则原因。";
   els.fanSummary.className = "fan-summary empty";
   els.fanSummary.textContent = "点击计算后显示当前番型或潜力。";
+  setPill(els.waitStatusPill, "0 口", "neutral");
+  els.waitDetail.className = "wait-detail empty";
+  els.waitDetail.textContent = "13 张听牌或候选弃牌进入听牌后，显示每张胡牌是否合法。";
   els.drawTotal.textContent = "0 张";
   els.drawTotal.className = "pill neutral";
   els.effectiveDraws.className = "tile-list empty";
