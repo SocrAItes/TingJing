@@ -19,46 +19,34 @@ const RISK_LEVELS = [
   { level: "high", label: "高危", max: 100 },
 ];
 
-const SUIT_LABELS = {
-  wan: "万子",
-  tong: "筒子",
-  suo: "索子",
-};
+const SUIT_LABELS = { wan: "万子", tong: "筒子", suo: "索子" };
 
 export function analyzeOpponentIntent(opponentInput, tableState = {}) {
   const normalized = normalizeTableState(tableState);
   const opponent =
     normalized.opponents.find((item) => item.id === opponentInput?.id) ??
     normalizeSingleOpponent(opponentInput);
-
   const meldSuitCounts = { wan: 0, tong: 0, suo: 0 };
   const discardSuitCounts = { wan: 0, tong: 0, suo: 0 };
+  const honorPongs = [];
   let honorMeldCount = 0;
   let pongCount = 0;
-  const honorPongs = [];
+  const exposedMeldCount = opponent.melds.filter((meld) => meld.open !== false).length;
 
   opponent.melds.forEach((meld) => {
     if (meld.type === "pong" || meld.type === "kong") {
       pongCount += 1;
-      if (meld.tiles[0] >= 27) {
-        honorPongs.push(meld.tiles[0]);
-      }
+      if (meld.tiles[0] >= 27) honorPongs.push(meld.tiles[0]);
     }
     meld.tiles.forEach((id) => {
       const suit = TILE_TYPES[id].suit;
-      if (suit in meldSuitCounts) {
-        meldSuitCounts[suit] += 1;
-      } else {
-        honorMeldCount += 1;
-      }
+      if (suit in meldSuitCounts) meldSuitCounts[suit] += 1;
+      else honorMeldCount += 1;
     });
   });
-
   opponent.discards.forEach((id) => {
     const suit = TILE_TYPES[id].suit;
-    if (suit in discardSuitCounts) {
-      discardSuitCounts[suit] += 1;
-    }
+    if (suit in discardSuitCounts) discardSuitCounts[suit] += 1;
   });
 
   const likelyPatterns = [];
@@ -69,7 +57,7 @@ export function analyzeOpponentIntent(opponentInput, tableState = {}) {
       .reduce((sum, [, count]) => sum + count, 0);
 
   Object.entries(meldSuitCounts).forEach(([suit, count]) => {
-    const confidence = Math.min(92, count * 14 + discardedOtherSuitTotal(suit) * 8 + honorMeldCount * 3);
+    const confidence = Math.min(94, count * 14 + discardedOtherSuitTotal(suit) * 8 + honorMeldCount * 3);
     if (count >= 3 && discardedOtherSuitTotal(suit) >= 2) {
       likelyPatterns.push({
         id: "mixed-one-suit",
@@ -85,10 +73,9 @@ export function analyzeOpponentIntent(opponentInput, tableState = {}) {
     likelyPatterns.push({
       id: "all-pongs",
       label: "碰碰胡倾向",
-      confidence: Math.min(88, pongCount * 30 + honorPongs.length * 8),
+      confidence: Math.min(90, pongCount * 30 + honorPongs.length * 8),
     });
   }
-
   if (honorPongs.length > 0) {
     likelyPatterns.push({
       id: "honor-value",
@@ -96,14 +83,23 @@ export function analyzeOpponentIntent(opponentInput, tableState = {}) {
       confidence: Math.min(90, 48 + honorPongs.length * 16),
     });
   }
+  if (exposedMeldCount >= 3) {
+    likelyPatterns.push({
+      id: "near-ready-pressure",
+      label: "三副露压迫",
+      confidence: Math.min(92, exposedMeldCount * 24),
+    });
+  }
 
   const highest = likelyPatterns.reduce((max, pattern) => Math.max(max, pattern.confidence), 0);
+  const level = riskLevelFromScore(highest);
   return {
     opponentId: opponent.id,
     label: opponent.label,
-    riskLevel: riskLevelFromScore(highest).level,
-    riskLabel: riskLevelFromScore(highest).label,
+    riskLevel: level.level,
+    riskLabel: level.label,
     likelyPatterns,
+    exposedMeldCount,
     dangerousSuits: [...new Set(dangerousSuits)],
     dangerousHonors: honorPongs.length ? ["red", "green", "white", "east", "south", "west", "north"] : [],
     explanation: likelyPatterns.length
@@ -148,13 +144,11 @@ export function analyzeTileRisk(tileInput, tableState = {}, context = {}) {
     score -= 10;
     tags.push("半熟张");
   }
-
   if (ownDiscardSeen) {
     score -= 20;
     tags.push("现物");
     reasons.push("你自己已经打过这张牌。");
   }
-
   if (opponentDiscardPlayers >= 2) {
     score -= 16;
     tags.push("多家通过");
@@ -162,7 +156,6 @@ export function analyzeTileRisk(tileInput, tableState = {}, context = {}) {
     score -= 7;
     tags.push("有人打过");
   }
-
   if (tableSeen === 0) {
     score += 10;
     tags.push("生张");
@@ -181,12 +174,16 @@ export function analyzeTileRisk(tileInput, tableState = {}, context = {}) {
       score -= 2;
       tags.push("边张");
     }
-
     intents.forEach((intent) => {
       if (intent.dangerousSuits.includes(tile.suit) && tableSeen <= 1) {
         score += 18;
         tags.push(`${intent.label}${SUIT_LABELS[tile.suit]}倾向`);
         reasons.push(`${intent.label}可能保留${SUIT_LABELS[tile.suit]}。`);
+      }
+      if ((intent.exposedMeldCount ?? 0) >= 3 && tableSeen === 0 && rank >= 3 && rank <= 7) {
+        score += 10;
+        tags.push(`${intent.label}三副露压迫`);
+        reasons.push(`${intent.label}已有三组以上副露，生张中张压力升高。`);
       }
     });
   } else {
@@ -196,16 +193,18 @@ export function analyzeTileRisk(tileInput, tableState = {}, context = {}) {
     } else if (intents.some((intent) => intent.dangerousHonors.length > 0) && tableSeen === 0) {
       score += 20;
       tags.push("生字牌");
-      reasons.push("有人碰过字牌，未见字牌危险度升高。");
+      reasons.push("有人碰或杠过字牌，未见字牌危险度升高。");
     } else if (tableSeen === 0) {
       score += 8;
       tags.push("未见字牌");
     }
+    if (intents.some((intent) => (intent.exposedMeldCount ?? 0) >= 3) && tableSeen === 0) {
+      score += 8;
+      tags.push("副露压迫");
+    }
   }
 
-  if (isTerminalOrHonor(tileId) && visibleCount >= 2) {
-    score -= 5;
-  }
+  if (isTerminalOrHonor(tileId) && visibleCount >= 2) score -= 5;
 
   const riskScore = clamp(Math.round(score), 0, 100);
   const level = riskLevelFromScore(riskScore);
@@ -226,10 +225,7 @@ export function analyzeTileRisk(tileInput, tableState = {}, context = {}) {
 export function analyzeDefenseForCandidates(candidates, tableState = {}, context = {}) {
   const intents = analyzeOpponents(tableState);
   return candidates.map((candidate) => {
-    const risk = analyzeTileRisk(candidate.discardId, tableState, {
-      ...context,
-      opponentIntents: intents,
-    });
+    const risk = analyzeTileRisk(candidate.discardId, tableState, { ...context, opponentIntents: intents });
     return {
       ...candidate,
       riskScore: risk.riskScore,

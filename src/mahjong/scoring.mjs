@@ -7,37 +7,40 @@ import {
   isSevenPairs,
   isThirteenOrphans,
 } from "./patterns.mjs";
+import {
+  combineCountsWithMelds,
+  getReadyConcealedTileCount,
+  getSelfMelds,
+  isConcealedHand,
+  normalizeMelds,
+  validateConcealedCountForWin,
+} from "./melds.mjs";
 
 export function analyzeWinningHand(counts, context = {}, ruleConfig = {}) {
   const rules = normalizeRuleConfig(ruleConfig);
+  const melds = getSelfMelds(context);
+  const countCheck = validateConcealedCountForWin(counts, melds);
+  if (!countCheck.isValid) {
+    return emptyWin(countCheck.errors.join(" "));
+  }
+
   const analyses = [];
-  const standard = decomposeStandardWin(counts);
-  const sevenPairs = isSevenPairs(counts, rules);
-  const thirteenOrphans = isThirteenOrphans(counts, rules);
+  const standard = decomposeStandardWin(counts, melds);
+  const sevenPairs = isSevenPairs(counts, rules, melds);
+  const thirteenOrphans = isThirteenOrphans(counts, rules, melds);
 
   if (standard.isMatch) {
-    analyses.push(scoreStandardWin(counts, standard, context, rules));
+    analyses.push(scoreStandardWin(counts, standard, context, rules, melds));
   }
   if (sevenPairs.isMatch) {
-    analyses.push(scoreSpecialWin("sevenPairs", counts, sevenPairs, context, rules));
+    analyses.push(scoreSpecialWin("sevenPairs", counts, sevenPairs, context, rules, melds));
   }
   if (thirteenOrphans.isMatch) {
-    analyses.push(scoreSpecialWin("thirteenOrphans", counts, thirteenOrphans, context, rules));
+    analyses.push(scoreSpecialWin("thirteenOrphans", counts, thirteenOrphans, context, rules, melds));
   }
 
   if (!analyses.length) {
-    return {
-      isWinning: false,
-      winType: null,
-      winTypeLabel: null,
-      decomposition: null,
-      patterns: [],
-      totalFan: 0,
-      isChickenHand: false,
-      isLegalWin: false,
-      legalityReason: "当前手牌未成胡牌。",
-      alternatives: [],
-    };
+    return emptyWin("当前手牌未成胡牌。", countCheck);
   }
 
   analyses.sort(
@@ -50,6 +53,8 @@ export function analyzeWinningHand(counts, context = {}, ruleConfig = {}) {
   return {
     ...analyses[0],
     alternatives: analyses,
+    concealedTileCount: countCheck.actual,
+    meldCount: countCheck.meldCount,
   };
 }
 
@@ -57,29 +62,28 @@ export function isLegalWinningHand(counts, context = {}, ruleConfig = {}) {
   return analyzeWinningHand(counts, context, ruleConfig);
 }
 
-export function analyzeWaits(counts13, visibleCounts = counts13, ruleConfig = {}, context = {}) {
-  if (countTiles(counts13) !== 13) {
+export function analyzeWaits(countsReady, visibleCounts = countsReady, ruleConfig = {}, context = {}) {
+  const melds = getSelfMelds(context);
+  const expectedReady = getReadyConcealedTileCount(melds);
+  if (countTiles(countsReady) !== expectedReady) {
     return {
       waits: [],
       legalWaitCount: 0,
       illegalWaitCount: 0,
       totalRemainingLegal: 0,
       totalRemainingAll: 0,
+      expectedReady,
     };
   }
 
   const waits = [];
   for (let id = 0; id < 34; id += 1) {
-    const remaining = Math.max(0, 4 - (visibleCounts[id] ?? counts13[id] ?? 0));
-    if (remaining <= 0) {
-      continue;
-    }
+    const remaining = Math.max(0, 4 - (visibleCounts[id] ?? countsReady[id] ?? 0));
+    if (remaining <= 0) continue;
 
-    const winningCounts = addTile(counts13, id);
+    const winningCounts = addTile(countsReady, id);
     const win = analyzeWinningHand(winningCounts, context, ruleConfig);
-    if (!win.isWinning) {
-      continue;
-    }
+    if (!win.isWinning) continue;
 
     waits.push({
       tileId: id,
@@ -104,6 +108,7 @@ export function analyzeWaits(counts13, visibleCounts = counts13, ruleConfig = {}
       .filter((wait) => wait.isLegalWin)
       .reduce((sum, wait) => sum + wait.remaining, 0),
     totalRemainingAll: waits.reduce((sum, wait) => sum + wait.remaining, 0),
+    expectedReady,
   };
 }
 
@@ -111,25 +116,26 @@ export function makeVisibleCounts(counts, extraVisibleCounts = createEmptyCounts
   return counts.map((count, id) => Math.min(4, count + (extraVisibleCounts[id] ?? 0)));
 }
 
-function scoreStandardWin(counts, standard, context, rules) {
+function scoreStandardWin(counts, standard, context, rules, melds) {
   const decomposition = describeStandardDecomposition(standard.best);
   const patterns = [];
-  const suitProfile = getSuitProfile(counts);
+  const combinedCounts = combineCountsWithMelds(counts, melds);
+  const suitProfile = getSuitProfile(combinedCounts);
 
   if (suitProfile.isPureOneSuit) {
-    patterns.push(pattern("pure-one-suit", "清一色", rules.fanValues.pureOneSuit, "全部数牌来自同一花色，且不含字牌。"));
+    patterns.push(pattern("pure-one-suit", "清一色", rules.fanValues.pureOneSuit, "暗手与副露全部来自同一花色，且不含字牌。"));
   } else if (suitProfile.isMixedOneSuit) {
-    patterns.push(pattern("mixed-one-suit", "混一色", rules.fanValues.mixedOneSuit, "只有一种数牌花色，并带字牌。"));
+    patterns.push(pattern("mixed-one-suit", "混一色", rules.fanValues.mixedOneSuit, "暗手与副露只有一种数牌花色，并带字牌。"));
   }
 
   if (decomposition.isAllPongs) {
-    patterns.push(pattern("all-pongs", "碰碰胡", rules.fanValues.allPongs, "由刻子结构组成。"));
-  } else if (decomposition.isAllChows) {
+    patterns.push(pattern("all-pongs", "碰碰胡", rules.fanValues.allPongs, "暗手与副露均由刻子或杠子组成。"));
+  } else if (decomposition.isAllChows && melds.every((meld) => meld.type === "chow")) {
     patterns.push(pattern("all-chows", "平胡", rules.fanValues.allChows, "标准胡牌中面子全部为顺子。"));
   }
 
   decomposition.melds
-    .filter((meld) => meld.type === "pong")
+    .filter((meld) => meld.type === "pong" || meld.type === "kong")
     .forEach((meld) => {
       const id = meld.tiles[0];
       const tile = id >= 31 ? "dragon" : id >= 27 ? "wind" : null;
@@ -140,9 +146,10 @@ function scoreStandardWin(counts, standard, context, rules) {
       }
     });
 
-  addBonusPatterns(patterns, context, rules);
+  addBonusPatterns(patterns, context, rules, melds);
   return finalizeWin({
     counts,
+    melds,
     winType: "standard",
     winTypeLabel: "普通胡",
     decomposition,
@@ -151,19 +158,20 @@ function scoreStandardWin(counts, standard, context, rules) {
   });
 }
 
-function scoreSpecialWin(winType, counts, match, context, rules) {
+function scoreSpecialWin(winType, counts, match, context, rules, melds) {
   const id = winType === "sevenPairs" ? "seven-pairs" : "thirteen-orphans";
   const label = winType === "sevenPairs" ? "七对" : "十三幺";
   const fan = winType === "sevenPairs" ? rules.fanValues.sevenPairs : rules.fanValues.thirteenOrphans;
   const explanation =
     winType === "sevenPairs"
-      ? "14 张牌由 7 个对子组成。"
+      ? "14 张暗手由 7 个对子组成。"
       : "具备全部 13 种幺九字牌，并有其中一种成对子。";
   const patterns = [pattern(id, label, fan, explanation)];
-  addBonusPatterns(patterns, context, rules);
+  addBonusPatterns(patterns, context, rules, melds);
 
   return finalizeWin({
     counts,
+    melds,
     winType,
     winTypeLabel: label,
     decomposition: match,
@@ -172,7 +180,7 @@ function scoreSpecialWin(winType, counts, match, context, rules) {
   });
 }
 
-function finalizeWin({ counts, winType, winTypeLabel, decomposition, patterns, ruleConfig }) {
+function finalizeWin({ counts, melds, winType, winTypeLabel, decomposition, patterns, ruleConfig }) {
   const scoringPatterns = patterns.filter((item) => item.fan > 0);
   const isChickenHand = scoringPatterns.length === 0;
   const finalPatterns = isChickenHand
@@ -193,6 +201,8 @@ function finalizeWin({ counts, winType, winTypeLabel, decomposition, patterns, r
     winTypeLabel,
     decomposition,
     counts: cloneCounts(counts),
+    melds: normalizeMelds(melds),
+    concealedState: isConcealedHand({ melds }),
     patterns: finalPatterns,
     totalFan,
     isChickenHand,
@@ -200,40 +210,44 @@ function finalizeWin({ counts, winType, winTypeLabel, decomposition, patterns, r
   };
 }
 
-function addBonusPatterns(patterns, context, rules) {
-  if (rules.concealedAddsFan && !context.openMelds) {
-    patterns.push(pattern("concealed", "门清", rules.fanValues.concealed, "当前按门清加番规则计入。"));
+function addBonusPatterns(patterns, context, rules, melds) {
+  const concealed = isConcealedHand({ melds });
+  if (rules.concealedAddsFan && concealed.isConcealed) {
+    patterns.push(pattern("concealed", "门清", rules.fanValues.concealed, concealed.reason));
   }
-  if (rules.selfDrawAddsFan && context.selfDraw) {
+  if (rules.selfDrawAddsFan && (context.selfDraw || context.winBy === "selfDraw")) {
     patterns.push(pattern("self-draw", "自摸", rules.fanValues.selfDraw, "当前按自摸加番规则计入。"));
   }
 }
 
 function windPongFan(id, context, rules) {
   let fan = 1;
-  if (context.seatWindId === id) {
-    fan = Math.max(fan, rules.fanValues.seatWindPong);
-  }
-  if (context.roundWindId === id) {
-    fan = Math.max(fan, rules.fanValues.roundWindPong);
-  }
+  if (context.seatWindId === id) fan = Math.max(fan, rules.fanValues.seatWindPong);
+  if (context.roundWindId === id) fan = Math.max(fan, rules.fanValues.roundWindPong);
   return fan;
 }
 
 function pattern(id, label, fan, explanation) {
-  return {
-    id,
-    label,
-    fan,
-    status: "complete",
-    explanation,
-  };
+  return { id, label, fan, status: "complete", explanation };
 }
 
 function winTypeRank(winType) {
+  return { standard: 1, sevenPairs: 2, thirteenOrphans: 3 }[winType] ?? 0;
+}
+
+function emptyWin(reason, countCheck = null) {
   return {
-    standard: 1,
-    sevenPairs: 2,
-    thirteenOrphans: 3,
-  }[winType] ?? 0;
+    isWinning: false,
+    winType: null,
+    winTypeLabel: null,
+    decomposition: null,
+    patterns: [],
+    totalFan: 0,
+    isChickenHand: false,
+    isLegalWin: false,
+    legalityReason: reason,
+    alternatives: [],
+    concealedTileCount: countCheck?.actual ?? null,
+    meldCount: countCheck?.meldCount ?? 0,
+  };
 }

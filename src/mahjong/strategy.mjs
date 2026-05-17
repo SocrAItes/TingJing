@@ -15,7 +15,14 @@ import {
   validateTableState,
 } from "./table.mjs";
 import { analyzeOpponents, analyzeTileRisk } from "./defense.mjs";
-import { createEmptyCounts, removeTile, tileLabel } from "./tiles.mjs";
+import {
+  combineCountsWithMelds,
+  getReadyConcealedTileCount,
+  getSelfMelds,
+  getWinningConcealedTileCount,
+  isConcealedHand,
+} from "./melds.mjs";
+import { cloneCounts, countTiles, createEmptyCounts, expandCounts, removeTile, sortTileIds, tileLabel } from "./tiles.mjs";
 
 export { DEFAULT_RULE_CONFIG };
 
@@ -41,8 +48,9 @@ export function analyzeStrategy(counts, options = {}) {
   const rules = normalizeRuleConfig(options.rules);
   const extraVisibleCounts = options.extraVisibleCounts ?? createEmptyCounts();
   const tableState = options.tableState ?? createEmptyTableState();
-  const context = options.context ?? {};
-  const validation = validateHand(counts);
+  const selfMelds = getSelfMelds(tableState);
+  const context = { ...(options.context ?? {}), melds: selfMelds };
+  const validation = validateStrategyHand(counts, selfMelds);
 
   if (!validation.ok) {
     return failedAnalysis({ rules, validation, errors: validation.errors });
@@ -71,11 +79,13 @@ export function analyzeStrategy(counts, options = {}) {
   const currentShanten = calculateShanten(validation.counts);
   const effectiveDraws = calculateEffectiveDraws(validation.counts, visibleCounts);
   const winAnalysis = analyzeWinningHand(validation.counts, context, rules);
+  const readyTileCount = getReadyConcealedTileCount(selfMelds);
+  const winningTileCount = getWinningConcealedTileCount(selfMelds);
   const currentWaitAnalysis =
-    validation.total === 13 ? analyzeWaits(validation.counts, visibleCounts, rules, context) : null;
+    validation.total === readyTileCount ? analyzeWaits(validation.counts, visibleCounts, rules, context) : null;
   const fanResult = identifyBasicFans(validation.counts, rules, context);
   const candidates =
-    validation.total === 14
+    validation.total === winningTileCount
       ? buildStrategyCandidates(validation.counts, visibleCounts, rules, context, {
           tableState,
           opponentIntents,
@@ -93,6 +103,10 @@ export function analyzeStrategy(counts, options = {}) {
       visibleCounts,
       opponentIntents,
       remainingWallCount: estimateRemainingWallCount(validation.counts, tableState),
+      concealedState: isConcealedHand({ melds: selfMelds }),
+      selfMelds,
+      expectedReadyTileCount: readyTileCount,
+      expectedWinningTileCount: winningTileCount,
     },
     current: {
       shanten: currentShanten,
@@ -119,7 +133,7 @@ export function identifyBasicFans(counts, rulesInput = {}, context = {}) {
       fan: 0,
       isChickenHand: false,
       legal: false,
-      potential: evaluateFanPotential(counts, rules),
+      potential: evaluateFanPotential(counts, rules, context),
       reason: "当前尚未胡牌，只显示番型潜力。",
       winType: null,
       winTypeLabel: null,
@@ -132,22 +146,26 @@ export function identifyBasicFans(counts, rulesInput = {}, context = {}) {
     fan: win.totalFan,
     isChickenHand: win.isChickenHand,
     legal: win.isLegalWin,
-    potential: evaluateFanPotential(counts, rules),
+    potential: evaluateFanPotential(counts, rules, context),
     reason: win.legalityReason,
     winType: win.winType,
     winTypeLabel: win.winTypeLabel,
   };
 }
 
-export function evaluateFanPotential(counts, rulesInput = {}) {
+export function evaluateFanPotential(counts, rulesInput = {}, context = {}) {
   const rules = normalizeRuleConfig(rulesInput);
-  const flush = getSuitProfile(counts);
+  const melds = getSelfMelds(context);
+  const combinedCounts = combineCountsWithMelds(counts, melds);
+  const flush = getSuitProfile(combinedCounts);
   const pairSlots = counts.reduce((sum, count) => {
     if (count === 4 && rules.sevenPairsAllowsQuadAsTwoPairs) return sum + 2;
     return sum + (count >= 2 ? 1 : 0);
   }, 0);
-  const tripletCount = counts.filter((count) => count >= 3).length;
-  const honorPairCount = counts.filter((count, id) => id >= 27 && count >= 2).length;
+  const tripletCount =
+    counts.filter((count) => count >= 3).length +
+    melds.filter((meld) => meld.type === "pong" || meld.type === "kong").length;
+  const honorPairCount = combinedCounts.filter((count, id) => id >= 27 && count >= 2).length;
   const orphanUnique = THIRTEEN_ORPHAN_IDS.filter((id) => counts[id] > 0).length;
   const orphanHasPair = THIRTEEN_ORPHAN_IDS.some((id) => counts[id] >= 2);
   const labels = [];
@@ -174,13 +192,13 @@ export function evaluateFanPotential(counts, rulesInput = {}) {
     score += tripletCount * 10 + Math.max(0, pairSlots - 2) * 5;
   }
 
-  if (rules.allowSevenPairs && pairSlots >= 4) {
+  if (melds.length === 0 && rules.allowSevenPairs && pairSlots >= 4) {
     labels.push("七对潜力");
     notes.push("对子数量已接近七对路线。");
     score += 22;
   }
 
-  if (rules.allowThirteenOrphans && orphanUnique >= 10) {
+  if (melds.length === 0 && rules.allowThirteenOrphans && orphanUnique >= 10) {
     labels.push("十三幺潜力");
     notes.push(`幺九字牌已有 ${orphanUnique} 种${orphanHasPair ? "，且已有对子" : ""}。`);
     score += orphanUnique * 3 + (orphanHasPair ? 8 : 0);
@@ -223,7 +241,7 @@ function buildStrategyCandidates(counts, visibleCounts, rules, context, defenseC
     const shantenAfter = calculateShanten(afterDiscard);
     const effectiveDraws = calculateEffectiveDraws(afterDiscard, visibleCounts);
     const waitAnalysis = analyzeWaits(afterDiscard, visibleCounts, rules, context);
-    const fanPotential = evaluateFanPotential(afterDiscard, rules);
+    const fanPotential = evaluateFanPotential(afterDiscard, rules, context);
     const structureLoss = estimateStructureLoss(counts, discardId);
     const risk = analyzeTileRisk(discardId, defenseContext.tableState, {
       handCounts: counts,
@@ -534,6 +552,44 @@ function failedAnalysis({ rules, validation, table = null, errors }) {
     candidates: [],
     routes: createEmptyRoutes(),
     errors,
+  };
+}
+
+function validateStrategyHand(counts, melds = []) {
+  if (!melds.length) {
+    return validateHand(counts);
+  }
+  const normalizedCounts = Array.from({ length: 34 }, (_, id) =>
+    Number.isInteger(counts?.[id]) ? counts[id] : 0,
+  );
+  const total = countTiles(normalizedCounts);
+  const expectedReady = getReadyConcealedTileCount(melds);
+  const expectedWinning = getWinningConcealedTileCount(melds);
+  const errors = [];
+
+  if (!Array.isArray(counts) || counts.length !== 34) {
+    errors.push("暗手统计必须包含 34 种牌。");
+  }
+  normalizedCounts.forEach((count, id) => {
+    if (!Number.isInteger(count) || count < 0) {
+      errors.push(`${tileLabel(id)} 的数量必须是非负整数。`);
+    }
+    if (count > 4) {
+      errors.push(`${tileLabel(id)} 超过 4 张。`);
+    }
+  });
+  if (total !== expectedReady && total !== expectedWinning) {
+    errors.push(
+      `当前暗手 ${total} 张；${melds.length} 组副露需要 ${expectedReady} 张听牌或 ${expectedWinning} 张胡牌暗手。`,
+    );
+  }
+
+  return {
+    ok: errors.length === 0,
+    errors,
+    total,
+    sortedTileIds: sortTileIds(expandCounts(normalizedCounts)),
+    counts: cloneCounts(normalizedCounts),
   };
 }
 

@@ -402,6 +402,42 @@ h2 {
   font-weight: 800;
 }
 
+.door-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.meld-builder {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  padding: 10px;
+}
+
+.meld-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.meld-controls .select-row {
+  min-height: 38px;
+  background: var(--surface);
+}
+
+.meld-draft-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
 .table-zones {
   display: grid;
   gap: 10px;
@@ -460,6 +496,52 @@ h2 {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.meld-zones {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.meld-zone {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.meld-zone h3 {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.meld-rack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 38px;
+  align-items: center;
+}
+
+.meld-card {
+  display: inline-grid;
+  gap: 2px;
+  min-width: 88px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 7px 9px;
+  text-align: left;
+  font-weight: 900;
+}
+
+.meld-card small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .hand-rack {
@@ -728,6 +810,12 @@ tr:last-child td {
   }
 
   .table-zone {
+    grid-template-columns: 1fr;
+  }
+
+  .meld-zone,
+  .meld-controls,
+  .meld-draft-line {
     grid-template-columns: 1fr;
   }
 

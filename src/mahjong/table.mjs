@@ -5,11 +5,15 @@ import {
   countTiles,
   createEmptyCounts,
   expandCounts,
-  isSuited,
   tileIdFromShort,
   tileLabel,
   tileShort,
 } from "./tiles.mjs";
+import {
+  formatMeld,
+  normalizeMelds,
+  validateMelds,
+} from "./melds.mjs";
 
 export const OPPONENT_SEATS = Object.freeze([
   { id: "left", label: "上家" },
@@ -19,6 +23,7 @@ export const OPPONENT_SEATS = Object.freeze([
 
 export function createEmptyTableState() {
   return {
+    melds: [],
     myDiscards: [],
     opponents: OPPONENT_SEATS.map((seat) => ({
       ...seat,
@@ -48,13 +53,14 @@ export function normalizeTileId(tile) {
 export function normalizeTableState(tableState = {}) {
   const byId = new Map((tableState.opponents ?? []).map((opponent) => [opponent.id, opponent]));
   return {
+    melds: normalizeMelds(tableState.melds ?? tableState.selfMelds ?? [], { owner: "self" }),
     myDiscards: normalizeTileList(tableState.myDiscards),
     opponents: OPPONENT_SEATS.map((seat) => {
       const source = byId.get(seat.id) ?? {};
       return {
         ...seat,
         discards: normalizeTileList(source.discards),
-        melds: normalizeMelds(source.melds, seat.id),
+        melds: normalizeMelds(source.melds, { owner: seat.id }),
       };
     }),
     visibleTiles: normalizeTileList(tableState.visibleTiles),
@@ -70,6 +76,7 @@ export function buildVisibleTileCounts({ hand = createEmptyCounts(), tableState 
 
   addTiles(counts, normalized.myDiscards);
   addTiles(counts, normalized.visibleTiles);
+  normalized.melds.forEach((meld) => addTiles(counts, meld.tiles));
   normalized.opponents.forEach((opponent) => {
     addTiles(counts, opponent.discards);
     opponent.melds.forEach((meld) => addTiles(counts, meld.tiles));
@@ -97,10 +104,11 @@ export function validateTableState(hand = createEmptyCounts(), tableState = {}) 
     normalized = createEmptyTableState();
   }
 
+  const selfMeldValidation = validateMelds(normalized.melds);
+  errors.push(...selfMeldValidation.errors);
   normalized.opponents.forEach((opponent) => {
-    opponent.melds.forEach((meld) => {
-      errors.push(...validateMeld(meld, opponent.label));
-    });
+    const result = validateMelds(opponent.melds);
+    errors.push(...result.errors.map((error) => `${opponent.label}：${error}`));
   });
 
   try {
@@ -136,61 +144,24 @@ export function handToCounts(hand = createEmptyCounts()) {
   return counts;
 }
 
-function normalizeTileList(tiles = []) {
-  return (tiles ?? []).map(normalizeTileId);
-}
-
-function normalizeMelds(melds = [], defaultFromPlayer = null) {
-  return (melds ?? []).map((meld) => ({
-    type: meld.type,
-    tiles: normalizeTileList(meld.tiles),
-    fromPlayer: meld.fromPlayer ?? defaultFromPlayer,
-  }));
-}
-
-function addTiles(counts, tiles) {
-  tiles.forEach((tile) => {
-    counts[normalizeTileId(tile)] += 1;
-  });
-}
-
-function validateMeld(meld, ownerLabel) {
-  const errors = [];
-  if (!["chow", "pong", "kong"].includes(meld.type)) {
-    return [`${ownerLabel}明牌类型不合法。`];
-  }
-
-  const tiles = meld.tiles;
-  if (meld.type === "chow") {
-    if (tiles.length !== 3) {
-      errors.push(`${ownerLabel}顺子必须正好 3 张。`);
-    } else if (!tiles.every(isSuited)) {
-      errors.push("字牌不能组成顺子。");
-    } else {
-      const sorted = [...tiles].sort((left, right) => left - right);
-      const sameSuit = sorted.every((id) => Math.floor(id / 9) === Math.floor(sorted[0] / 9));
-      const consecutive = sorted[1] === sorted[0] + 1 && sorted[2] === sorted[1] + 1;
-      if (!sameSuit || !consecutive) {
-        errors.push(`${ownerLabel}顺子必须为同花色连续数字。`);
-      }
-    }
-  }
-
-  if (meld.type === "pong" && (tiles.length !== 3 || !tiles.every((id) => id === tiles[0]))) {
-    errors.push(`${ownerLabel}碰牌必须是三张相同牌。`);
-  }
-
-  if (meld.type === "kong" && (tiles.length !== 4 || !tiles.every((id) => id === tiles[0]))) {
-    errors.push(`${ownerLabel}杠牌必须是四张相同牌。`);
-  }
-
-  return errors;
-}
-
 export function describeTileList(tiles) {
   return expandCounts(handToCounts(tiles)).map(tileLabel).join("、");
 }
 
 export function shortTileList(tiles) {
   return expandCounts(handToCounts(tiles)).map(tileShort);
+}
+
+export function describeMelds(melds = []) {
+  return normalizeMelds(melds).map(formatMeld).join("、");
+}
+
+function normalizeTileList(tiles = []) {
+  return (tiles ?? []).map(normalizeTileId);
+}
+
+function addTiles(counts, tiles) {
+  tiles.forEach((tile) => {
+    counts[normalizeTileId(tile)] += 1;
+  });
 }

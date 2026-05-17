@@ -94,6 +94,7 @@ export function tileIdFromShort(short) {
     (item) =>
       item.short.toLowerCase() === normalized.toLowerCase() ||
       item.label === normalized ||
+      String(item.rank).toLowerCase() === normalized.toLowerCase() ||
       String(item.id) === normalized,
   );
   if (!tile) {

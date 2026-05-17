@@ -11,6 +11,13 @@ import {
   validateTableState,
 } from "./mahjong/table.mjs";
 import {
+  formatMeld,
+  getReadyConcealedTileCount,
+  getWinningConcealedTileCount,
+  isConcealedHand,
+  validateMeld,
+} from "./mahjong/melds.mjs";
+import {
   TILE_TYPES,
   addTile,
   countTiles,
@@ -26,11 +33,19 @@ const TABLE_TARGETS = {
   rightDiscards: { label: "下家弃牌", rack: "rightDiscardRack", opponentId: "right" },
 };
 
+const OWNER_LABELS = {
+  self: "我",
+  left: "上家",
+  opposite: "对家",
+  right: "下家",
+};
+
 const state = {
   handCounts: createEmptyCounts(),
   tableState: createEmptyTableState(),
   rules: mergeRuleConfig(DEFAULT_RULE_CONFIG),
   inputTarget: "hand",
+  meldDraft: [],
   lastAnalysis: null,
 };
 
@@ -46,6 +61,17 @@ const els = {
   clearButton: document.querySelector("#clear-button"),
   clearTableButton: document.querySelector("#clear-table-button"),
   tableErrors: document.querySelector("#table-errors"),
+  concealedStatePill: document.querySelector("#concealed-state-pill"),
+  meldOwner: document.querySelector("#meld-owner"),
+  meldType: document.querySelector("#meld-type"),
+  kongType: document.querySelector("#kong-type"),
+  meldDraftRack: document.querySelector("#meld-draft-rack"),
+  addMeldButton: document.querySelector("#add-meld-button"),
+  clearMeldDraftButton: document.querySelector("#clear-meld-draft-button"),
+  selfMeldRack: document.querySelector("#self-meld-rack"),
+  leftMeldRack: document.querySelector("#left-meld-rack"),
+  oppositeMeldRack: document.querySelector("#opposite-meld-rack"),
+  rightMeldRack: document.querySelector("#right-meld-rack"),
   myDiscardRack: document.querySelector("#my-discard-rack"),
   leftDiscardRack: document.querySelector("#left-discard-rack"),
   oppositeDiscardRack: document.querySelector("#opposite-discard-rack"),
@@ -77,15 +103,25 @@ function init() {
   renderPalette();
   renderHand();
   renderTableState();
+  renderMeldDraft();
   renderEmptyResult();
 
   els.inputTarget.addEventListener("change", () => {
     state.inputTarget = els.inputTarget.value;
     renderPalette();
   });
+  els.meldType.addEventListener("change", () => {
+    els.kongType.disabled = els.meldType.value !== "kong";
+  });
   els.calculateButton.addEventListener("click", calculate);
   els.clearButton.addEventListener("click", clearHand);
   els.clearTableButton.addEventListener("click", clearTable);
+  els.addMeldButton.addEventListener("click", addDraftMeld);
+  els.clearMeldDraftButton.addEventListener("click", () => {
+    state.meldDraft = [];
+    renderMeldDraft();
+  });
+
   [els.allowChicken, els.allowSevenPairs, els.allowThirteen, els.quadAsPairs, els.concealedAddsFan, els.minFan].forEach((control) => {
     control.addEventListener("change", () => {
       state.rules = readRules();
@@ -105,21 +141,38 @@ function readRules() {
   });
 }
 
+function getSelfMelds() {
+  return state.tableState.melds ?? [];
+}
+
+function getMaxHandTiles() {
+  return getWinningConcealedTileCount(getSelfMelds());
+}
+
+function getReadyHandTiles() {
+  return getReadyConcealedTileCount(getSelfMelds());
+}
+
 function clearHand() {
   state.handCounts = createEmptyCounts();
   state.lastAnalysis = null;
-  renderPalette();
-  renderHand();
-  renderTableState();
+  renderAllInputs();
   renderEmptyResult();
 }
 
 function clearTable() {
   state.tableState = createEmptyTableState();
+  state.meldDraft = [];
   state.lastAnalysis = null;
-  renderPalette();
-  renderTableState();
+  renderAllInputs();
   renderEmptyResult();
+}
+
+function renderAllInputs() {
+  renderPalette();
+  renderHand();
+  renderTableState();
+  renderMeldDraft();
 }
 
 function renderPalette() {
@@ -145,15 +198,16 @@ function renderPalette() {
     .join("");
 
   els.palette.querySelectorAll("[data-tile-id]").forEach((button) => {
-    button.addEventListener("click", () => {
-      addTileToTarget(Number(button.dataset.tileId));
-    });
+    button.addEventListener("click", () => addTileToTarget(Number(button.dataset.tileId)));
   });
 }
 
 function renderPaletteTile(tile) {
   const handMode = state.inputTarget === "hand";
-  const disabled = handMode && (state.handCounts[tile.id] >= 4 || countTiles(state.handCounts) >= 14);
+  const draftMode = state.inputTarget === "meldDraft";
+  const disabled =
+    (handMode && (state.handCounts[tile.id] >= 4 || countTiles(state.handCounts) >= getMaxHandTiles())) ||
+    (draftMode && state.meldDraft.length >= 4);
   return `
     <button class="tile-button" type="button" data-tile-id="${tile.id}" data-suit="${tile.suit}" ${disabled ? "disabled" : ""} aria-label="选择 ${tile.label}">
       ${tile.label}
@@ -164,8 +218,11 @@ function renderPaletteTile(tile) {
 
 function addTileToTarget(id) {
   if (state.inputTarget === "hand") {
-    if (state.handCounts[id] >= 4 || countTiles(state.handCounts) >= 14) return;
+    if (state.handCounts[id] >= 4 || countTiles(state.handCounts) >= getMaxHandTiles()) return;
     state.handCounts = addTile(state.handCounts, id);
+  } else if (state.inputTarget === "meldDraft") {
+    if (state.meldDraft.length >= 4) return;
+    state.meldDraft.push(id);
   } else if (state.inputTarget === "myDiscards") {
     state.tableState.myDiscards.push(id);
   } else {
@@ -174,15 +231,13 @@ function addTileToTarget(id) {
     opponent.discards.push(id);
   }
   state.lastAnalysis = null;
-  renderPalette();
-  renderHand();
-  renderTableState();
+  renderAllInputs();
   renderEmptyResult();
 }
 
 function renderHand() {
   const tileIds = expandCounts(state.handCounts);
-  const validation = validateHand(state.handCounts);
+  const validation = validateCurrentHand();
   els.handCount.textContent = validation.total;
   els.shantenValue.textContent = state.lastAnalysis?.current ? formatShanten(state.lastAnalysis.current.shanten) : "-";
   els.effectiveCount.textContent = state.lastAnalysis?.current ? state.lastAnalysis.current.effectiveDraws.remainingCount : "-";
@@ -190,23 +245,43 @@ function renderHand() {
   if (validation.total === 0) {
     setPill(els.validityPill, "等待录入", "neutral");
   } else if (validation.ok) {
-    setPill(els.validityPill, "可计算", "good");
+    setPill(els.validityPill, validation.total === getReadyHandTiles() ? "可听牌计算" : "可胡牌计算", "good");
   } else {
-    setPill(els.validityPill, validation.total < 13 ? "未满 13 张" : "牌数不合法", "warn");
+    setPill(els.validityPill, validation.message, "warn");
   }
 
   els.handRack.classList.toggle("empty", tileIds.length === 0);
-  els.handRack.innerHTML = tileIds.length ? tileIds.map(renderHandTile).join("") : "请选择 13 或 14 张牌";
+  els.handRack.innerHTML = tileIds.length ? tileIds.map(renderHandTile).join("") : "请选择暗手牌";
   els.handRack.querySelectorAll("[data-remove-tile]").forEach((button) => {
     button.addEventListener("click", () => {
       state.handCounts = removeTile(state.handCounts, Number(button.dataset.removeTile));
       state.lastAnalysis = null;
-      renderPalette();
-      renderHand();
-      renderTableState();
+      renderAllInputs();
       renderEmptyResult();
     });
   });
+}
+
+function validateCurrentHand() {
+  const total = countTiles(state.handCounts);
+  const selfMelds = getSelfMelds();
+  if (!selfMelds.length) {
+    const validation = validateHand(state.handCounts);
+    return {
+      ok: validation.ok,
+      total,
+      message: total < 13 ? "未满 13 张" : "牌数不合法",
+    };
+  }
+
+  const ready = getReadyHandTiles();
+  const winning = getMaxHandTiles();
+  const overFour = state.handCounts.find((count) => count > 4);
+  return {
+    ok: !overFour && (total === ready || total === winning),
+    total,
+    message: `副露后暗手应为 ${ready} 或 ${winning} 张`,
+  };
 }
 
 function renderHandTile(id) {
@@ -223,11 +298,13 @@ function renderTableState() {
   state.tableState.opponents.forEach((opponent) => {
     renderDiscardRack(`${opponent.id}Discards`, opponent.discards);
   });
+  renderMeldRacks();
+  renderConcealedState();
 
   const validation = validateTableState(state.handCounts, state.tableState);
   if (validation.isValid) {
     els.tableErrors.className = "table-errors empty";
-    els.tableErrors.textContent = "桌面状态合法，已用于修正剩余进张与弃牌危险度。";
+    els.tableErrors.textContent = "桌面状态合法，已用于修正剩余进张、胡牌听口和弃牌危险度。";
   } else {
     els.tableErrors.className = "table-errors bad";
     els.tableErrors.textContent = validation.errors.join(" ");
@@ -238,20 +315,16 @@ function renderDiscardRack(target, tiles) {
   const targetInfo = TABLE_TARGETS[target];
   const rack = els[targetInfo.rack];
   rack.classList.toggle("empty", tiles.length === 0);
-  rack.innerHTML = tiles.length
-    ? tiles.map((id, index) => renderTableTile(id, target, index)).join("")
-    : "暂无";
+  rack.innerHTML = tiles.length ? tiles.map((id, index) => renderTableTile(id, target, index)).join("") : "暂无";
   rack.querySelectorAll("[data-remove-table-tile]").forEach((button) => {
-    button.addEventListener("click", () => {
-      removeTableTile(button.dataset.tableTarget, Number(button.dataset.tableIndex));
-    });
+    button.addEventListener("click", () => removeTableTile(button.dataset.tableTarget, Number(button.dataset.tableIndex)));
   });
 }
 
 function renderTableTile(id, target, index) {
   const tile = TILE_TYPES[id];
   return `
-    <button class="mini-tile" type="button" data-remove-table-tile="${id}" data-table-target="${target}" data-table-index="${index}" data-suit="${tile.suit}" aria-label="移除${tile.label}">
+    <button class="mini-tile" type="button" data-remove-table-tile="${id}" data-table-target="${target}" data-table-index="${index}" data-suit="${tile.suit}" aria-label="移除 ${tile.label}">
       ${tile.label}
     </button>
   `;
@@ -266,9 +339,104 @@ function removeTableTile(target, index) {
     opponent.discards.splice(index, 1);
   }
   state.lastAnalysis = null;
-  renderPalette();
-  renderTableState();
+  renderAllInputs();
   renderEmptyResult();
+}
+
+function renderMeldDraft() {
+  els.kongType.disabled = els.meldType.value !== "kong";
+  els.meldDraftRack.classList.toggle("empty", state.meldDraft.length === 0);
+  els.meldDraftRack.innerHTML = state.meldDraft.length
+    ? state.meldDraft.map((id, index) => renderDraftTile(id, index)).join("")
+    : "切到“副露暂存”后点击 3 或 4 张牌";
+  els.meldDraftRack.querySelectorAll("[data-remove-draft-tile]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.meldDraft.splice(Number(button.dataset.draftIndex), 1);
+      renderMeldDraft();
+      renderPalette();
+    });
+  });
+}
+
+function renderDraftTile(id, index) {
+  const tile = TILE_TYPES[id];
+  return `
+    <button class="mini-tile" type="button" data-remove-draft-tile="${id}" data-draft-index="${index}" data-suit="${tile.suit}" aria-label="移除暂存 ${tile.label}">
+      ${tile.label}
+    </button>
+  `;
+}
+
+function addDraftMeld() {
+  const owner = els.meldOwner.value;
+  const type = els.meldType.value;
+  const kongType = type === "kong" ? els.kongType.value : null;
+  const meld = {
+    owner,
+    type,
+    tiles: [...state.meldDraft],
+    open: type === "kong" ? kongType !== "concealed" : true,
+    kongType,
+    fromPlayer: null,
+  };
+  const validation = validateMeld(meld);
+  if (!validation.isValid) {
+    els.tableErrors.className = "table-errors bad";
+    els.tableErrors.textContent = validation.errors.join(" ");
+    return;
+  }
+
+  if (owner === "self") {
+    state.tableState.melds.push(meld);
+  } else {
+    const opponent = state.tableState.opponents.find((item) => item.id === owner);
+    opponent.melds.push(meld);
+  }
+  state.meldDraft = [];
+  state.lastAnalysis = null;
+  renderAllInputs();
+  renderEmptyResult();
+}
+
+function renderMeldRacks() {
+  renderMeldRack("self", state.tableState.melds, els.selfMeldRack);
+  state.tableState.opponents.forEach((opponent) => {
+    renderMeldRack(opponent.id, opponent.melds, els[`${opponent.id}MeldRack`]);
+  });
+}
+
+function renderMeldRack(owner, melds, rack) {
+  rack.classList.toggle("empty", melds.length === 0);
+  rack.innerHTML = melds.length ? melds.map((meld, index) => renderMeldCard(meld, owner, index)).join("") : "暂无";
+  rack.querySelectorAll("[data-remove-meld]").forEach((button) => {
+    button.addEventListener("click", () => removeMeld(button.dataset.meldOwner, Number(button.dataset.meldIndex)));
+  });
+}
+
+function renderMeldCard(meld, owner, index) {
+  return `
+    <button class="meld-card" type="button" data-remove-meld data-meld-owner="${owner}" data-meld-index="${index}" aria-label="移除 ${OWNER_LABELS[owner]} ${formatMeld(meld)}">
+      <span>${formatMeld(meld)}</span>
+      <small>${meld.open ? "开门" : "暗杠"}</small>
+    </button>
+  `;
+}
+
+function removeMeld(owner, index) {
+  if (owner === "self") {
+    state.tableState.melds.splice(index, 1);
+  } else {
+    const opponent = state.tableState.opponents.find((item) => item.id === owner);
+    opponent.melds.splice(index, 1);
+  }
+  state.lastAnalysis = null;
+  renderAllInputs();
+  renderEmptyResult();
+}
+
+function renderConcealedState() {
+  const concealed = isConcealedHand({ melds: state.tableState.melds });
+  setPill(els.concealedStatePill, concealed.isConcealed ? "门清" : "已开门", concealed.isConcealed ? "good" : "warn");
 }
 
 function calculate() {
@@ -294,9 +462,9 @@ function calculate() {
   renderWaitDetail(analysis);
   renderCandidates(analysis);
 
-  if (analysis.validation.total === 13) {
+  if (analysis.validation.total === getReadyHandTiles()) {
     els.recommendTitle.textContent = `${formatShanten(analysis.current.shanten)}，等待摸牌`;
-    els.recommendCopy.textContent = "当前是 13 张手牌，已按全局可见牌修正进张剩余；摸入第 14 张后可比较四路线弃牌。";
+    els.recommendCopy.textContent = "当前暗手张数处于听牌分析状态，已按副露和全局可见牌修正剩余胡牌张数。";
     return;
   }
 
@@ -309,13 +477,18 @@ function calculate() {
 
 function renderWinLegality(analysis) {
   const win = analysis.winAnalysis;
+  const concealed = analysis.table?.concealedState ?? isConcealedHand({ melds: state.tableState.melds });
+  const meta = `
+    <span>暗手 ${analysis.validation.total} 张，副露 ${state.tableState.melds.length} 组，${concealed.isConcealed ? "门清" : "已开门"}</span>
+  `;
+
   if (!win?.isWinning) {
     setPill(els.winStatusPill, "当前不可胡", "warn");
     els.winLegality.className = "legality-card";
     els.winLegality.innerHTML = `
-      <strong>当前手牌未成胡</strong>
-      <span>${analysis.validation.total === 13 ? "13 张手牌请查看听牌详情。" : "14 张手牌当前不可胡，可参考四路线弃牌。"}</span>
-      <p>${win?.legalityReason ?? "当前手牌未成胡牌。"}</p>
+      <strong>当前暗手未成胡</strong>
+      ${meta}
+      <p>${win?.legalityReason ?? "当前暗手张数与副露数量未形成可胡结构，可参考四路线弃牌或听牌详情。"}</p>
     `;
     return;
   }
@@ -324,6 +497,7 @@ function renderWinLegality(analysis) {
   els.winLegality.className = "legality-card";
   els.winLegality.innerHTML = `
     <strong>${win.winTypeLabel}，${win.totalFan} Fan</strong>
+    ${meta}
     <span>${win.patterns.map((pattern) => pattern.label).join("、")}</span>
     <p>${win.legalityReason}</p>
   `;
@@ -336,7 +510,7 @@ function renderRoutes(analysis) {
 
   if (!available.length) {
     els.routeGrid.innerHTML = Object.values(STRATEGY_MODES)
-      .map((mode) => `<article class="route-card empty">${STRATEGY_LABELS[mode]}等待 14 张手牌</article>`)
+      .map((mode) => `<article class="route-card empty">${STRATEGY_LABELS[mode]}等待可弃牌暗手</article>`)
       .join("");
     return;
   }
@@ -344,7 +518,7 @@ function renderRoutes(analysis) {
   els.routeGrid.innerHTML = Object.values(STRATEGY_MODES)
     .map((mode) => {
       const route = analysis.routes[mode];
-      if (!route) return `<article class="route-card empty">${STRATEGY_LABELS[mode]}等待 14 张手牌</article>`;
+      if (!route) return `<article class="route-card empty">${STRATEGY_LABELS[mode]}等待可弃牌暗手</article>`;
       const candidate = route.candidate;
       return `
         <article class="route-card" data-mode="${mode}">
@@ -457,10 +631,11 @@ function renderCandidates(analysis) {
   if (!analysis.candidates.length) {
     els.candidateTotal.textContent = "0 项";
     els.candidateTotal.className = "pill neutral";
-    els.candidateBody.innerHTML = `<tr><td colspan="7" class="empty-cell">14 张手牌时显示候选弃牌评分</td></tr>`;
+    els.candidateBody.innerHTML = `<tr><td colspan="7" class="empty-cell">可弃牌暗手张数时显示候选弃牌评分</td></tr>`;
     return;
   }
 
+  const concealed = analysis.table?.concealedState;
   els.candidateTotal.textContent = `${analysis.candidates.length} 项`;
   els.candidateTotal.className = "pill good";
   els.candidateBody.innerHTML = analysis.candidates
@@ -472,7 +647,7 @@ function renderCandidates(analysis) {
           <td><span class="pill ${riskTone(candidate.riskLevel)}">${candidate.riskLabel}</span><br><span class="muted">${candidate.riskScore} / 100</span></td>
           <td>${candidate.riskTags.map((tag) => `<span class="score-chip">${tag}</span>`).join("")}</td>
           <td>${renderWaitStats(candidate.waitAnalysis)}</td>
-          <td>${candidate.ruleState}<br><span class="muted">防守分 ${candidate.defenseScore}</span></td>
+          <td>${candidate.ruleState}<br><span class="muted">${concealed?.isConcealed ? "门清保留" : "副露已开门"}；防守分 ${candidate.defenseScore}</span></td>
           <td>${candidate.explanations[STRATEGY_MODES.DEFENSE]}<br><span class="muted">${candidate.explanations[STRATEGY_MODES.BALANCED]}</span></td>
         </tr>
       `,
@@ -500,7 +675,7 @@ function renderErrors(errors) {
   els.recommendCopy.textContent = errors.join(" ");
   els.routeTotal.textContent = "0 条";
   els.routeTotal.className = "pill bad";
-  els.routeGrid.innerHTML = `<article class="route-card empty">请先修正手牌或桌面录入错误</article>`;
+  els.routeGrid.innerHTML = `<article class="route-card empty">请先修正暗手、副露或桌面录入错误</article>`;
   els.intentTotal.textContent = "0 项";
   els.intentTotal.className = "pill bad";
   els.opponentIntents.className = "intent-grid empty";
@@ -516,13 +691,13 @@ function renderErrors(errors) {
   els.drawTotal.textContent = "0 张";
   els.drawTotal.className = "pill bad";
   els.effectiveDraws.className = "tile-list empty";
-  els.effectiveDraws.textContent = "请先修正手牌数量、单牌数量或桌面可见牌数量。";
+  els.effectiveDraws.textContent = "请先修正暗手数量、单牌数量或桌面可见牌数量。";
   renderCandidates({ candidates: [] });
 }
 
 function renderEmptyResult() {
-  els.recommendTitle.textContent = "录入 14 张手牌后点击计算";
-  els.recommendCopy.textContent = "13 张手牌会显示向听、进张和听口合法性；14 张手牌会给出四路线弃牌建议。";
+  els.recommendTitle.textContent = "录入暗手后点击计算";
+  els.recommendCopy.textContent = "有副露时，系统会按副露组数校验暗手数量，并把副露纳入番型、门清、可见牌和防守风险。";
   els.routeTotal.textContent = "0 条";
   els.routeTotal.className = "pill neutral";
   els.routeGrid.innerHTML = Object.values(STRATEGY_MODES)
@@ -531,15 +706,15 @@ function renderEmptyResult() {
   els.intentTotal.textContent = "0 项";
   els.intentTotal.className = "pill neutral";
   els.opponentIntents.className = "intent-grid empty";
-  els.opponentIntents.textContent = "录入桌面弃牌或明牌后显示基础倾向。";
+  els.opponentIntents.textContent = "录入对手弃牌或副露后显示基础倾向。";
   setPill(els.winStatusPill, "未计算", "neutral");
   els.winLegality.className = "legality-card empty";
-  els.winLegality.textContent = "点击计算后显示当前手牌是否可胡、胡牌类型、番型和规则原因。";
+  els.winLegality.textContent = "点击计算后显示暗手张数、副露组数、门清状态、胡牌类型、番型和规则原因。";
   els.fanSummary.className = "fan-summary empty";
   els.fanSummary.textContent = "点击计算后显示当前番型或潜力。";
   setPill(els.waitStatusPill, "0 口", "neutral");
   els.waitDetail.className = "wait-detail empty";
-  els.waitDetail.textContent = "13 张听牌或候选弃牌进入听牌后，显示每张胡牌是否合法。";
+  els.waitDetail.textContent = "听牌或候选弃牌进入听牌后，显示每张胡牌是否合法。";
   els.drawTotal.textContent = "0 张";
   els.drawTotal.className = "pill neutral";
   els.effectiveDraws.className = "tile-list empty";

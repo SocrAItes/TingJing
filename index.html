@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>听境 TingJing | 牌桌防守 v0.7</title>
+    <title>听境 TingJing | 副露策略 v0.8</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -11,11 +11,11 @@
       <header class="page-header">
         <div>
           <p class="eyebrow">港式/广东无花基础规则 Beta</p>
-          <h1>听境 TingJing v0.7</h1>
+          <h1>听境 TingJing v0.8</h1>
         </div>
         <div class="summary-strip" aria-label="当前牌局摘要">
           <div>
-            <span>手牌</span>
+            <span>暗手</span>
             <strong id="hand-count">0</strong>
           </div>
           <div>
@@ -33,7 +33,7 @@
         <section class="input-panel" aria-label="牌局输入">
           <div class="panel-head">
             <div>
-              <p class="eyebrow">实战防守助手 v0.7</p>
+              <p class="eyebrow">副露明牌与防守联动</p>
               <h2>牌局输入</h2>
             </div>
             <span id="validity-pill" class="pill neutral">等待录入</span>
@@ -42,7 +42,8 @@
           <label class="select-row target-row">
             <span>点击牌加入</span>
             <select id="input-target">
-              <option value="hand">我的手牌</option>
+              <option value="hand">我的暗手</option>
+              <option value="meldDraft">副露暂存</option>
               <option value="myDiscards">我的弃牌</option>
               <option value="leftDiscards">上家弃牌</option>
               <option value="oppositeDiscards">对家弃牌</option>
@@ -53,16 +54,16 @@
           <div id="tile-palette" class="tile-palette"></div>
 
           <div class="action-row">
-            <button id="calculate-button" class="primary-action" type="button">计算防守建议</button>
-            <button id="clear-button" type="button">清空手牌</button>
+            <button id="calculate-button" class="primary-action" type="button">计算策略建议</button>
+            <button id="clear-button" type="button">清空暗手</button>
           </div>
 
           <div class="hand-area">
             <div class="panel-head compact">
-              <h2>当前手牌</h2>
-              <span class="hint">点击手牌可移除</span>
+              <h2>当前暗手</h2>
+              <span class="hint">点击暗手可移除</span>
             </div>
-            <div id="hand-rack" class="hand-rack empty">请选择 13 或 14 张牌</div>
+            <div id="hand-rack" class="hand-rack empty">请选择暗手牌</div>
           </div>
 
           <section class="table-panel" aria-label="牌桌状态">
@@ -70,7 +71,48 @@
               <h2>牌桌状态</h2>
               <button id="clear-table-button" class="text-action" type="button">清空桌面</button>
             </div>
-            <div id="table-errors" class="table-errors empty">桌面录入会参与剩余进张与危险度计算。</div>
+            <div id="table-errors" class="table-errors empty">桌面录入会参与剩余进张、防守风险与对手倾向计算。</div>
+
+            <div class="door-row">
+              <span id="concealed-state-pill" class="pill neutral">门清待判断</span>
+              <span class="hint">暗杠不破坏门清；吃、碰、明杠、加杠会开门。</span>
+            </div>
+
+            <div class="meld-builder" aria-label="副露录入">
+              <div class="meld-controls">
+                <label class="select-row">
+                  <span>归属</span>
+                  <select id="meld-owner">
+                    <option value="self">我</option>
+                    <option value="left">上家</option>
+                    <option value="opposite">对家</option>
+                    <option value="right">下家</option>
+                  </select>
+                </label>
+                <label class="select-row">
+                  <span>类型</span>
+                  <select id="meld-type">
+                    <option value="chow">吃</option>
+                    <option value="pong">碰</option>
+                    <option value="kong">杠</option>
+                  </select>
+                </label>
+                <label class="select-row">
+                  <span>杠型</span>
+                  <select id="kong-type">
+                    <option value="melded">明杠</option>
+                    <option value="concealed">暗杠</option>
+                    <option value="added">加杠</option>
+                  </select>
+                </label>
+              </div>
+              <div class="meld-draft-line">
+                <div id="meld-draft-rack" class="mini-rack empty">切到“副露暂存”后点击 3 或 4 张牌</div>
+                <button id="add-meld-button" class="text-action" type="button">添加副露</button>
+                <button id="clear-meld-draft-button" class="text-action" type="button">清空暂存</button>
+              </div>
+            </div>
+
             <div class="table-zones">
               <section class="table-zone">
                 <h3>我的弃牌</h3>
@@ -89,7 +131,25 @@
                 <div id="right-discard-rack" class="mini-rack empty">暂无</div>
               </section>
             </div>
-            <div class="meld-note">对手明牌结构已进入核心模型，本页先保留结构展示，后续可扩展为吃碰杠录入。</div>
+
+            <div class="meld-zones">
+              <section class="meld-zone">
+                <h3>我的副露</h3>
+                <div id="self-meld-rack" class="meld-rack empty">暂无</div>
+              </section>
+              <section class="meld-zone">
+                <h3>上家明牌</h3>
+                <div id="left-meld-rack" class="meld-rack empty">暂无</div>
+              </section>
+              <section class="meld-zone">
+                <h3>对家明牌</h3>
+                <div id="opposite-meld-rack" class="meld-rack empty">暂无</div>
+              </section>
+              <section class="meld-zone">
+                <h3>下家明牌</h3>
+                <div id="right-meld-rack" class="meld-rack empty">暂无</div>
+              </section>
+            </div>
           </section>
 
           <section class="rules-panel" aria-label="规则配置">
@@ -133,8 +193,8 @@
         <section class="result-panel" aria-label="策略结果">
           <article class="recommend-card">
             <p class="eyebrow">平衡路线推荐</p>
-            <h2 id="recommend-title">录入 14 张手牌后点击计算</h2>
-            <p id="recommend-copy">13 张手牌会显示向听、进张和听口合法性；14 张手牌会给出四路线弃牌建议。</p>
+            <h2 id="recommend-title">录入暗手后点击计算</h2>
+            <p id="recommend-copy">无副露按 13/14 张暗手计算；有副露时会按副露组数校验暗手数量，并联动门清、番型、可见牌和风险。</p>
           </article>
 
           <section class="result-section">
@@ -142,7 +202,7 @@
               <h2>胡牌合法性</h2>
               <span id="win-status-pill" class="pill neutral">未计算</span>
             </div>
-            <div id="win-legality" class="legality-card empty">点击计算后显示当前手牌是否可胡、胡牌类型、番型和规则原因。</div>
+            <div id="win-legality" class="legality-card empty">点击计算后显示暗手张数、副露组数、门清状态、胡牌类型、番型和规则原因。</div>
           </section>
 
           <section class="result-section">
@@ -163,7 +223,7 @@
               <h2>对手倾向</h2>
               <span id="intent-total" class="pill neutral">0 项</span>
             </div>
-            <div id="opponent-intents" class="intent-grid empty">录入桌面弃牌或明牌后显示基础倾向。</div>
+            <div id="opponent-intents" class="intent-grid empty">录入对手弃牌或副露后显示基础倾向。</div>
           </section>
 
           <section class="result-section">
@@ -180,7 +240,7 @@
               <h2>听牌详情</h2>
               <span id="wait-status-pill" class="pill neutral">0 口</span>
             </div>
-            <div id="wait-detail" class="wait-detail empty">13 张听牌或候选弃牌进入听牌后，显示每张胡牌是否合法。</div>
+            <div id="wait-detail" class="wait-detail empty">听牌或候选弃牌进入听牌后，显示每张胡牌是否合法。</div>
           </section>
 
           <section class="result-section">
@@ -195,9 +255,9 @@
                     <th>弃牌</th>
                     <th>四路线评分</th>
                     <th>危险度</th>
-                    <th>风险标签</th>
+                    <th>风险来源</th>
                     <th>合法听口</th>
-                    <th>规则状态</th>
+                    <th>规则/副露状态</th>
                     <th>解释</th>
                   </tr>
                 </thead>

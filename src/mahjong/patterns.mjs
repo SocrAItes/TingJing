@@ -8,18 +8,22 @@ import {
   tileShort,
 } from "./tiles.mjs";
 import { normalizeRuleConfig } from "./rules.mjs";
+import { normalizeMelds } from "./melds.mjs";
 
 export const THIRTEEN_ORPHAN_IDS = Object.freeze([
   0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33,
 ]);
 
-export function decomposeStandardWin(counts) {
-  if (countTiles(counts) % 3 !== 2) {
+export function decomposeStandardWin(counts, melds = []) {
+  const normalizedMelds = normalizeMelds(melds);
+  const neededConcealedMelds = 4 - normalizedMelds.length;
+  if (neededConcealedMelds < 0 || countTiles(counts) !== neededConcealedMelds * 3 + 2) {
     return {
       isMatch: false,
       type: "standard",
       decompositions: [],
       best: null,
+      melds: normalizedMelds,
     };
   }
 
@@ -30,20 +34,26 @@ export function decomposeStandardWin(counts) {
     }
     const rest = cloneCounts(counts);
     rest[pairId] -= 2;
-    collectMelds(rest, [], pairId, decompositions);
+    collectMelds(rest, [], pairId, decompositions, neededConcealedMelds);
   }
+  const withMelds = decompositions.map((decomposition) => ({
+    ...decomposition,
+    concealedMelds: decomposition.melds,
+    melds: [...normalizedMelds, ...decomposition.melds],
+  }));
 
   return {
-    isMatch: decompositions.length > 0,
+    isMatch: withMelds.length > 0,
     type: "standard",
-    decompositions,
-    best: decompositions[0] ?? null,
+    decompositions: withMelds,
+    best: withMelds[0] ?? null,
+    melds: normalizedMelds,
   };
 }
 
-export function isSevenPairs(counts, ruleConfig = {}) {
+export function isSevenPairs(counts, ruleConfig = {}, melds = []) {
   const rules = normalizeRuleConfig(ruleConfig);
-  if (!rules.allowSevenPairs || countTiles(counts) !== 14) {
+  if (!rules.allowSevenPairs || normalizeMelds(melds).length > 0 || countTiles(counts) !== 14) {
     return {
       isMatch: false,
       type: "sevenPairs",
@@ -81,9 +91,9 @@ export function isSevenPairs(counts, ruleConfig = {}) {
   };
 }
 
-export function isThirteenOrphans(counts, ruleConfig = {}) {
+export function isThirteenOrphans(counts, ruleConfig = {}, melds = []) {
   const rules = normalizeRuleConfig(ruleConfig);
-  if (!rules.allowThirteenOrphans || countTiles(counts) !== 14) {
+  if (!rules.allowThirteenOrphans || normalizeMelds(melds).length > 0 || countTiles(counts) !== 14) {
     return {
       isMatch: false,
       type: "thirteenOrphans",
@@ -180,7 +190,7 @@ export function describeStandardDecomposition(decomposition) {
       shorts: meld.tiles.map(tileShort),
     })),
     isAllChows: decomposition.melds.every((meld) => meld.type === "chow"),
-    isAllPongs: decomposition.melds.every((meld) => meld.type === "pong"),
+    isAllPongs: decomposition.melds.every((meld) => meld.type === "pong" || meld.type === "kong"),
     hasHonorPong: decomposition.melds.some(
       (meld) => meld.type === "pong" && meld.tiles[0] >= 27,
     ),
@@ -191,14 +201,19 @@ export function hasTerminalOrHonorSpread(counts) {
   return counts.some((count, id) => count > 0 && isTerminalOrHonor(id));
 }
 
-function collectMelds(counts, melds, pairId, decompositions) {
+function collectMelds(counts, melds, pairId, decompositions, neededMelds) {
   const first = counts.findIndex((count) => count > 0);
   if (first === -1) {
-    decompositions.push({
-      pairId,
-      pair: [pairId, pairId],
-      melds,
-    });
+    if (melds.length === neededMelds) {
+      decompositions.push({
+        pairId,
+        pair: [pairId, pairId],
+        melds,
+      });
+    }
+    return;
+  }
+  if (melds.length >= neededMelds) {
     return;
   }
 
@@ -209,6 +224,7 @@ function collectMelds(counts, melds, pairId, decompositions) {
       [...melds, { type: "pong", tiles: [first, first, first] }],
       pairId,
       decompositions,
+      neededMelds,
     );
     counts[first] += 3;
   }
@@ -222,6 +238,7 @@ function collectMelds(counts, melds, pairId, decompositions) {
       [...melds, { type: "chow", tiles: [first, first + 1, first + 2] }],
       pairId,
       decompositions,
+      neededMelds,
     );
     counts[first] += 1;
     counts[first + 1] += 1;
