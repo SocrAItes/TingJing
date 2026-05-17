@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>听境 TingJing | 副露策略 v0.8</title>
+    <title>听境 TingJing | 蒙特卡洛策略 v1.0</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -11,7 +11,7 @@
       <header class="page-header">
         <div>
           <p class="eyebrow">港式/广东无花基础规则 Beta</p>
-          <h1>听境 TingJing v0.8</h1>
+          <h1>听境 TingJing v1.0</h1>
         </div>
         <div class="summary-strip" aria-label="当前牌局摘要">
           <div>
@@ -251,6 +251,46 @@
             <div id="wait-detail" class="wait-detail empty">听牌或候选弃牌进入听牌后，显示每张胡牌是否合法。</div>
           </section>
 
+          <section class="result-section" aria-label="蒙特卡洛模拟">
+            <div class="panel-head compact">
+              <h2>蒙特卡洛模拟</h2>
+              <span id="simulation-status-pill" class="pill neutral">未运行</span>
+            </div>
+            <div class="simulation-controls">
+              <label class="select-row">
+                <span>模拟次数</span>
+                <select id="simulation-trials">
+                  <option value="200">快速 200</option>
+                  <option value="1000" selected>标准 1000</option>
+                  <option value="3000">深入 3000</option>
+                </select>
+              </label>
+              <label class="select-row">
+                <span>未来自摸</span>
+                <select id="simulation-draws">
+                  <option value="2">2 摸</option>
+                  <option value="4">4 摸</option>
+                  <option value="6" selected>6 摸</option>
+                </select>
+              </label>
+              <label class="select-row">
+                <span>模拟策略</span>
+                <select id="simulation-policy">
+                  <option value="quickWin">鸡糊快攻</option>
+                  <option value="balanced" selected>平衡胡牌</option>
+                  <option value="bigHand">做大牌</option>
+                  <option value="defense">防守优先</option>
+                </select>
+              </label>
+              <label class="select-row">
+                <span>随机种子</span>
+                <input id="simulation-seed" type="number" value="20260517" />
+              </label>
+              <button id="run-simulation-button" class="primary-action simulation-action" type="button">运行模拟</button>
+            </div>
+            <div id="simulation-summary" class="legality-card empty">当前模拟为自家牌效抽样，不包含完整四家博弈和真实对手策略。先计算候选弃牌，再运行模拟。</div>
+          </section>
+
           <section class="result-section">
             <div class="panel-head compact">
               <h2>候选弃牌评分</h2>
@@ -265,13 +305,14 @@
                     <th>危险度</th>
                     <th>风险来源</th>
                     <th>合法听口</th>
+                    <th>模拟 EV</th>
                     <th>规则/副露牌效</th>
                     <th>解释</th>
                   </tr>
                 </thead>
                 <tbody id="candidate-body">
                   <tr>
-                    <td colspan="7" class="empty-cell">暂无候选</td>
+                    <td colspan="8" class="empty-cell">暂无候选</td>
                   </tr>
                 </tbody>
               </table>

@@ -25,6 +25,7 @@ import {
   getConcealedHandRequirement,
 } from "./shanten.mjs";
 import { calculateEffectiveDrawsWithMelds } from "./ukeire.mjs";
+import { simulateDiscardOptions } from "./simulation.mjs";
 import { cloneCounts, createEmptyCounts, expandCounts, removeTile, sortTileIds, tileLabel } from "./tiles.mjs";
 
 export { DEFAULT_RULE_CONFIG };
@@ -110,6 +111,14 @@ export function analyzeStrategy(counts, options = {}) {
           opponentIntents,
         })
       : [];
+  const simulation = maybeRunSimulation({
+    counts: validation.counts,
+    selfMelds,
+    tableState,
+    rules,
+    candidates,
+    options,
+  });
   const routes = pickRoutes(candidates);
 
   return {
@@ -138,6 +147,7 @@ export function analyzeStrategy(counts, options = {}) {
     winAnalysis,
     candidates,
     routes,
+    simulation,
     errors: [],
   };
 }
@@ -468,6 +478,49 @@ function pickRoutes(candidates) {
   return routes;
 }
 
+function maybeRunSimulation({ counts, selfMelds, tableState, rules, candidates, options }) {
+  const simulationConfig = options.simulationConfig ?? options.simulation ?? null;
+  if (!simulationConfig?.enabled || !candidates.length) {
+    return null;
+  }
+
+  const simulation = simulateDiscardOptions({
+    concealedHand: counts,
+    selfMelds,
+    tableState,
+    ruleConfig: rules,
+    candidates,
+    simulationConfig,
+  });
+  const byDiscard = new Map(simulation.results.map((result) => [result.discard, result]));
+  candidates.forEach((candidate) => {
+    const result = byDiscard.get(candidate.discardId);
+    if (!result) return;
+    candidate.simulation = result;
+    candidate.winRate = result.winRate;
+    candidate.averageDrawsToWin = result.averageDrawsToWin;
+    candidate.averageFanOnWin = result.averageFanOnWin;
+    candidate.riskAdjustedValue = result.riskAdjustedValue;
+    candidate.simulationRank = result.simulationRank;
+  });
+
+  const ruleBest = candidates[0]?.discardId ?? null;
+  const simBest = simulation.bestByRiskAdjustedValue;
+  const ruleLabel = ruleBest === null ? "无" : tileLabel(ruleBest);
+  const simLabel = simBest === null ? "无" : tileLabel(simBest);
+
+  return {
+    ...simulation,
+    ruleRecommendation: ruleBest,
+    simulationRecommendation: simBest,
+    isSameRecommendation: ruleBest !== null && ruleBest === simBest,
+    explanation:
+      ruleBest === simBest
+        ? `规则推荐与模拟推荐一致，均倾向打 ${simLabel}。`
+        : `规则推荐偏向打 ${ruleLabel}；模拟结果按未来自摸抽样与风险修正后更倾向打 ${simLabel}。`,
+  };
+}
+
 function buildRouteSummary(mode, candidate) {
   const waits = candidate.waitAnalysis;
   if (mode === STRATEGY_MODES.QUICK_WIN) {
@@ -584,6 +637,7 @@ function failedAnalysis({ rules, validation, table = null, errors }) {
     winAnalysis: null,
     candidates: [],
     routes: createEmptyRoutes(),
+    simulation: null,
     errors,
   };
 }

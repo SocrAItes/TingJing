@@ -93,6 +93,13 @@ const els = {
   effectiveDraws: document.querySelector("#effective-draws"),
   candidateTotal: document.querySelector("#candidate-total"),
   candidateBody: document.querySelector("#candidate-body"),
+  simulationStatusPill: document.querySelector("#simulation-status-pill"),
+  simulationTrials: document.querySelector("#simulation-trials"),
+  simulationDraws: document.querySelector("#simulation-draws"),
+  simulationPolicy: document.querySelector("#simulation-policy"),
+  simulationSeed: document.querySelector("#simulation-seed"),
+  runSimulationButton: document.querySelector("#run-simulation-button"),
+  simulationSummary: document.querySelector("#simulation-summary"),
   allowChicken: document.querySelector("#allow-chicken"),
   allowSevenPairs: document.querySelector("#allow-seven-pairs"),
   allowThirteen: document.querySelector("#allow-thirteen"),
@@ -115,7 +122,8 @@ function init() {
   els.meldType.addEventListener("change", () => {
     els.kongType.disabled = els.meldType.value !== "kong";
   });
-  els.calculateButton.addEventListener("click", calculate);
+  els.calculateButton.addEventListener("click", () => calculate());
+  els.runSimulationButton.addEventListener("click", runSimulation);
   els.clearButton.addEventListener("click", clearHand);
   els.clearTableButton.addEventListener("click", clearTable);
   els.addMeldButton.addEventListener("click", addDraftMeld);
@@ -141,6 +149,18 @@ function readRules() {
     concealedAddsFan: els.concealedAddsFan.checked,
     minFan: Number(els.minFan.value),
   });
+}
+
+function readSimulationConfig() {
+  return {
+    enabled: true,
+    trials: Number(els.simulationTrials.value),
+    maxSelfDraws: Number(els.simulationDraws.value),
+    discardPolicy: els.simulationPolicy.value,
+    seed: Number(els.simulationSeed.value),
+    includeRiskAdjustment: true,
+    includeFanEstimate: true,
+  };
 }
 
 function getSelfMelds() {
@@ -441,11 +461,12 @@ function renderConcealedState() {
   setPill(els.concealedStatePill, concealed.isConcealed ? "门清" : "已开门", concealed.isConcealed ? "good" : "warn");
 }
 
-function calculate() {
+function calculate(options = {}) {
   state.rules = readRules();
   const analysis = analyzeStrategy(state.handCounts, {
     rules: state.rules,
     tableState: state.tableState,
+    simulationConfig: options.simulationConfig,
   });
   state.lastAnalysis = analysis;
   renderHand();
@@ -464,6 +485,7 @@ function calculate() {
   renderOpponentIntents(analysis);
   renderWaitDetail(analysis);
   renderCandidates(analysis);
+  renderSimulationSummary(analysis);
 
   if (analysis.validation.total === getReadyHandTiles()) {
     els.recommendTitle.textContent = `${formatShanten(analysis.current.shanten)}，等待摸牌`;
@@ -475,6 +497,27 @@ function calculate() {
   if (balanced) {
     els.recommendTitle.textContent = `平衡建议打 ${balanced.discardLabel}`;
     els.recommendCopy.textContent = balanced.explanations[STRATEGY_MODES.BALANCED];
+  }
+}
+
+async function runSimulation() {
+  if (!state.lastAnalysis?.ok || !state.lastAnalysis.candidates.length) {
+    calculate();
+    if (!state.lastAnalysis?.ok || !state.lastAnalysis.candidates.length) {
+      renderSimulationSummary(state.lastAnalysis);
+      return;
+    }
+  }
+
+  setPill(els.simulationStatusPill, "模拟中", "warn");
+  els.runSimulationButton.disabled = true;
+  els.runSimulationButton.textContent = "模拟中...";
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  try {
+    calculate({ simulationConfig: readSimulationConfig() });
+  } finally {
+    els.runSimulationButton.disabled = false;
+    els.runSimulationButton.textContent = "运行模拟";
   }
 }
 
@@ -544,6 +587,7 @@ function renderRoutes(analysis) {
             <span>总分 ${candidate.routeScores[mode]}</span>
             <span>向听 ${formatShanten(candidate.shantenAfter)}</span>
             <span>危险度 ${candidate.riskScore}</span>
+            ${candidate.simulation ? `<span>模拟胡率 ${formatPercent(candidate.simulation.winRate)}</span>` : ""}
           </div>
         </article>
       `;
@@ -646,7 +690,7 @@ function renderCandidates(analysis) {
   if (!analysis.candidates.length) {
     els.candidateTotal.textContent = "0 项";
     els.candidateTotal.className = "pill neutral";
-    els.candidateBody.innerHTML = `<tr><td colspan="7" class="empty-cell">可弃牌暗手张数时显示候选弃牌评分</td></tr>`;
+    els.candidateBody.innerHTML = `<tr><td colspan="8" class="empty-cell">可弃牌暗手张数时显示候选弃牌评分</td></tr>`;
     return;
   }
 
@@ -662,12 +706,70 @@ function renderCandidates(analysis) {
           <td><span class="pill ${riskTone(candidate.riskLevel)}">${candidate.riskLabel}</span><br><span class="muted">${candidate.riskScore} / 100</span></td>
           <td>${candidate.riskTags.map((tag) => `<span class="score-chip">${tag}</span>`).join("")}</td>
           <td>${renderWaitStats(candidate.waitAnalysis)}</td>
+          <td>${renderSimulationStats(candidate)}</td>
           <td>${candidate.ruleState}<br><span class="muted">副露向听 ${formatShanten(candidate.shantenAfter)}；精确进张 ${candidate.actualRemainingCount}</span><br><span class="muted">${concealed?.isConcealed ? "门清保留" : "副露已开门"}；防守分 ${candidate.defenseScore}</span></td>
           <td>${candidate.explanations[STRATEGY_MODES.DEFENSE]}<br><span class="muted">${candidate.explanations[STRATEGY_MODES.BALANCED]}</span></td>
         </tr>
       `,
     )
     .join("");
+}
+
+function renderSimulationSummary(analysis) {
+  if (!analysis?.ok) {
+    setPill(els.simulationStatusPill, "未运行", "neutral");
+    els.runSimulationButton.disabled = true;
+    els.simulationSummary.className = "legality-card empty";
+    els.simulationSummary.textContent = "牌局合法并生成候选弃牌后，可运行自家牌效抽样模拟。";
+    return;
+  }
+
+  if (!analysis.candidates.length) {
+    setPill(els.simulationStatusPill, "无候选", "neutral");
+    els.runSimulationButton.disabled = true;
+    els.simulationSummary.className = "legality-card empty";
+    els.simulationSummary.textContent = "当前暗手张数不是待弃牌状态，没有可模拟的候选弃牌。";
+    return;
+  }
+
+  els.runSimulationButton.disabled = false;
+  if (!analysis.simulation) {
+    setPill(els.simulationStatusPill, "待运行", "neutral");
+    els.simulationSummary.className = "legality-card empty";
+    els.simulationSummary.textContent = "当前模拟为自家牌效抽样，不包含完整四家博弈和真实对手策略。点击运行后会为每个候选弃牌估算未来自摸胡率、平均摸数、平均番数和风险修正 EV。";
+    return;
+  }
+
+  const simulation = analysis.simulation;
+  const best = analysis.candidates.find((candidate) => candidate.discardId === simulation.bestByRiskAdjustedValue);
+  if (!best?.simulation) {
+    setPill(els.simulationStatusPill, "模拟失败", "bad");
+    els.simulationSummary.className = "legality-card";
+    els.simulationSummary.innerHTML = `<strong>模拟未产出有效结果</strong><p>${simulation.errors.join(" ") || "请检查候选弃牌与桌面录入。"}</p>`;
+    return;
+  }
+
+  setPill(els.simulationStatusPill, `${simulation.config.trials} 次`, "good");
+  els.simulationSummary.className = "legality-card";
+  els.simulationSummary.innerHTML = `
+    <strong>模拟推荐：打 ${best.discardLabel}</strong>
+    <span>${simulation.config.trials} 次模拟，未来 ${simulation.config.maxSelfDraws} 摸内合法胡率 ${formatPercent(best.simulation.winRate)}，平均 ${best.simulation.averageDrawsToWin.toFixed(2)} 摸成胡。</span>
+    <span>平均番数 ${best.simulation.averageFanOnWin.toFixed(2)}，风险修正 EV ${best.simulation.riskAdjustedValue.toFixed(3)}，排名 #${best.simulation.simulationRank}。</span>
+    <p>${simulation.explanation} 当前模拟为自家牌效抽样，不包含完整四家博弈。</p>
+  `;
+}
+
+function renderSimulationStats(candidate) {
+  if (!candidate.simulation) {
+    return `<span class="muted">未模拟</span>`;
+  }
+  return `
+    <span class="score-chip">胡率 ${formatPercent(candidate.simulation.winRate)}</span>
+    <span class="score-chip">均摸 ${candidate.simulation.averageDrawsToWin.toFixed(2)}</span>
+    <span class="score-chip">均番 ${candidate.simulation.averageFanOnWin.toFixed(2)}</span>
+    <span class="score-chip">EV ${candidate.simulation.riskAdjustedValue.toFixed(3)}</span>
+    <span class="score-chip">#${candidate.simulation.simulationRank}</span>
+  `;
 }
 
 function renderWaitStats(waitAnalysis) {
@@ -711,6 +813,7 @@ function renderErrors(errors) {
   els.effectiveDraws.className = "tile-list empty";
   els.effectiveDraws.textContent = "请先修正暗手数量、单牌数量或桌面可见牌数量。";
   renderCandidates({ candidates: [] });
+  renderSimulationSummary(null);
 }
 
 function renderEmptyResult() {
@@ -741,6 +844,7 @@ function renderEmptyResult() {
   els.effectiveDraws.className = "tile-list empty";
   els.effectiveDraws.textContent = "点击计算后显示扣除全局可见牌后的进张。";
   renderCandidates({ candidates: [] });
+  renderSimulationSummary(null);
 }
 
 function riskTone(level) {
@@ -755,6 +859,10 @@ function riskTone(level) {
 function setPill(el, text, tone) {
   el.textContent = text;
   el.className = `pill ${tone}`;
+}
+
+function formatPercent(value) {
+  return `${Math.round(Number(value ?? 0) * 1000) / 10}%`;
 }
 
 init();
