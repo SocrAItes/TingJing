@@ -1,6 +1,4 @@
 import {
-  calculateEffectiveDraws,
-  calculateShanten,
   estimateStructureLoss,
   formatShanten,
   validateHand,
@@ -17,12 +15,17 @@ import {
 import { analyzeOpponents, analyzeTileRisk } from "./defense.mjs";
 import {
   combineCountsWithMelds,
-  getReadyConcealedTileCount,
   getSelfMelds,
-  getWinningConcealedTileCount,
   isConcealedHand,
 } from "./melds.mjs";
-import { cloneCounts, countTiles, createEmptyCounts, expandCounts, removeTile, sortTileIds, tileLabel } from "./tiles.mjs";
+import {
+  HAND_PHASES,
+  calculateStandardShanten,
+  classifyConcealedHandPhase,
+  getConcealedHandRequirement,
+} from "./shanten.mjs";
+import { calculateEffectiveDrawsWithMelds } from "./ukeire.mjs";
+import { cloneCounts, createEmptyCounts, expandCounts, removeTile, sortTileIds, tileLabel } from "./tiles.mjs";
 
 export { DEFAULT_RULE_CONFIG };
 
@@ -76,11 +79,27 @@ export function analyzeStrategy(counts, options = {}) {
     ? buildVisibleTileCounts({ hand: validation.counts, tableState }).counts
     : makeVisibleCounts(validation.counts, extraVisibleCounts);
   const opponentIntents = analyzeOpponents(tableState);
-  const currentShanten = calculateShanten(validation.counts);
-  const effectiveDraws = calculateEffectiveDraws(validation.counts, visibleCounts);
+  const currentShanten = calculateStandardShanten(validation.counts, {
+    fixedMeldCount: selfMelds.length,
+  });
+  const effectiveDraws = calculateEffectiveDrawsWithMelds(validation.counts, visibleCounts, rules, context);
   const winAnalysis = analyzeWinningHand(validation.counts, context, rules);
-  const readyTileCount = getReadyConcealedTileCount(selfMelds);
-  const winningTileCount = getWinningConcealedTileCount(selfMelds);
+  const phaseInfo = {
+    ...validation.phase,
+    phaseLabel:
+      validation.phase.phase === HAND_PHASES.BEFORE_DISCARD && winAnalysis.isWinning
+        ? "胡牌判断"
+        : validation.phase.phaseLabel,
+    isMeldAware: true,
+  };
+  const readyTileCount = getConcealedHandRequirement({
+    selfMelds,
+    phase: HAND_PHASES.AFTER_DISCARD,
+  }).concealedTileCount;
+  const winningTileCount = getConcealedHandRequirement({
+    selfMelds,
+    phase: HAND_PHASES.BEFORE_DISCARD,
+  }).concealedTileCount;
   const currentWaitAnalysis =
     validation.total === readyTileCount ? analyzeWaits(validation.counts, visibleCounts, rules, context) : null;
   const fanResult = identifyBasicFans(validation.counts, rules, context);
@@ -107,6 +126,7 @@ export function analyzeStrategy(counts, options = {}) {
       selfMelds,
       expectedReadyTileCount: readyTileCount,
       expectedWinningTileCount: winningTileCount,
+      phaseInfo,
     },
     current: {
       shanten: currentShanten,
@@ -238,8 +258,10 @@ function buildStrategyCandidates(counts, visibleCounts, rules, context, defenseC
     if (counts[discardId] === 0) continue;
 
     const afterDiscard = removeTile(counts, discardId);
-    const shantenAfter = calculateShanten(afterDiscard);
-    const effectiveDraws = calculateEffectiveDraws(afterDiscard, visibleCounts);
+    const shantenAfter = calculateStandardShanten(afterDiscard, {
+      fixedMeldCount: getSelfMelds(context).length,
+    });
+    const effectiveDraws = calculateEffectiveDrawsWithMelds(afterDiscard, visibleCounts, rules, context);
     const waitAnalysis = analyzeWaits(afterDiscard, visibleCounts, rules, context);
     const fanPotential = evaluateFanPotential(afterDiscard, rules, context);
     const structureLoss = estimateStructureLoss(counts, discardId);
@@ -274,6 +296,17 @@ function buildStrategyCandidates(counts, visibleCounts, rules, context, defenseC
       defenseScore: breakdown.defense,
       breakdown,
       routeScores,
+      effectiveTiles: effectiveDraws.effectiveTiles,
+      actualRemainingCount: effectiveDraws.remainingCount,
+      legalWaitCount: waitAnalysis.legalWaitCount,
+      legalWaitRemaining: waitAnalysis.totalRemainingLegal,
+      illegalWaitCount: waitAnalysis.illegalWaitCount,
+      quickWinScore: routeScores[STRATEGY_MODES.QUICK_WIN],
+      balancedScore: routeScores[STRATEGY_MODES.BALANCED],
+      bigHandScore: routeScores[STRATEGY_MODES.BIG_HAND],
+      meldAware: true,
+      errors: [],
+      warnings: [],
       winTypes: [...new Set(waitAnalysis.waits.map((wait) => wait.winTypeLabel))],
       ruleState: describeRuleState(waitAnalysis, rules),
       explanations: Object.fromEntries(
@@ -557,14 +590,16 @@ function failedAnalysis({ rules, validation, table = null, errors }) {
 
 function validateStrategyHand(counts, melds = []) {
   if (!melds.length) {
-    return validateHand(counts);
+    const validation = validateHand(counts);
+    return {
+      ...validation,
+      phase: classifyConcealedHandPhase(validation.counts, []),
+    };
   }
   const normalizedCounts = Array.from({ length: 34 }, (_, id) =>
     Number.isInteger(counts?.[id]) ? counts[id] : 0,
   );
-  const total = countTiles(normalizedCounts);
-  const expectedReady = getReadyConcealedTileCount(melds);
-  const expectedWinning = getWinningConcealedTileCount(melds);
+  const phase = classifyConcealedHandPhase(normalizedCounts, melds);
   const errors = [];
 
   if (!Array.isArray(counts) || counts.length !== 34) {
@@ -578,16 +613,15 @@ function validateStrategyHand(counts, melds = []) {
       errors.push(`${tileLabel(id)} 超过 4 张。`);
     }
   });
-  if (total !== expectedReady && total !== expectedWinning) {
-    errors.push(
-      `当前暗手 ${total} 张；${melds.length} 组副露需要 ${expectedReady} 张听牌或 ${expectedWinning} 张胡牌暗手。`,
-    );
+  if (!phase.isValid) {
+    errors.push(phase.error);
   }
 
   return {
     ok: errors.length === 0,
     errors,
-    total,
+    total: phase.total,
+    phase,
     sortedTileIds: sortTileIds(expandCounts(normalizedCounts)),
     counts: cloneCounts(normalizedCounts),
   };

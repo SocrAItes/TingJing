@@ -73,6 +73,8 @@ export function analyzeWaits(countsReady, visibleCounts = countsReady, ruleConfi
       totalRemainingLegal: 0,
       totalRemainingAll: 0,
       expectedReady,
+      errors: [`当前暗手 ${countTiles(countsReady)} 张，${melds.length} 组副露的听牌状态需要 ${expectedReady} 张暗手。`],
+      warnings: [],
     };
   }
 
@@ -109,6 +111,8 @@ export function analyzeWaits(countsReady, visibleCounts = countsReady, ruleConfi
       .reduce((sum, wait) => sum + wait.remaining, 0),
     totalRemainingAll: waits.reduce((sum, wait) => sum + wait.remaining, 0),
     expectedReady,
+    errors: [],
+    warnings: [],
   };
 }
 

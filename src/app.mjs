@@ -80,6 +80,8 @@ const els = {
   recommendCopy: document.querySelector("#recommend-copy"),
   routeTotal: document.querySelector("#route-total"),
   routeGrid: document.querySelector("#route-grid"),
+  efficiencyStatusPill: document.querySelector("#efficiency-status-pill"),
+  efficiencyDetail: document.querySelector("#efficiency-detail"),
   intentTotal: document.querySelector("#intent-total"),
   opponentIntents: document.querySelector("#opponent-intents"),
   winStatusPill: document.querySelector("#win-status-pill"),
@@ -455,6 +457,7 @@ function calculate() {
   }
 
   renderEffectiveDraws(analysis.current.effectiveDraws);
+  renderEfficiency(analysis);
   renderWinLegality(analysis);
   renderFanSummary(analysis);
   renderRoutes(analysis);
@@ -500,6 +503,18 @@ function renderWinLegality(analysis) {
     ${meta}
     <span>${win.patterns.map((pattern) => pattern.label).join("、")}</span>
     <p>${win.legalityReason}</p>
+  `;
+}
+
+function renderEfficiency(analysis) {
+  const phase = analysis.table?.phaseInfo;
+  const meldCount = state.tableState.melds.length;
+  setPill(els.efficiencyStatusPill, "副露牌效精确", "good");
+  els.efficiencyDetail.className = "legality-card";
+  els.efficiencyDetail.innerHTML = `
+    <strong>标准向听：${formatShanten(analysis.current.shanten)}</strong>
+    <span>副露 ${meldCount} 组，当前暗手 ${analysis.validation.total} 张，阶段：${phase?.phaseLabel ?? "已校验"}</span>
+    <p>副露向听已支持 0-4 组固定面子的标准牌型精确计算；候选弃牌只从暗手枚举，进张和听口按副露后的暗手张数计算。</p>
   `;
 }
 
@@ -647,7 +662,7 @@ function renderCandidates(analysis) {
           <td><span class="pill ${riskTone(candidate.riskLevel)}">${candidate.riskLabel}</span><br><span class="muted">${candidate.riskScore} / 100</span></td>
           <td>${candidate.riskTags.map((tag) => `<span class="score-chip">${tag}</span>`).join("")}</td>
           <td>${renderWaitStats(candidate.waitAnalysis)}</td>
-          <td>${candidate.ruleState}<br><span class="muted">${concealed?.isConcealed ? "门清保留" : "副露已开门"}；防守分 ${candidate.defenseScore}</span></td>
+          <td>${candidate.ruleState}<br><span class="muted">副露向听 ${formatShanten(candidate.shantenAfter)}；精确进张 ${candidate.actualRemainingCount}</span><br><span class="muted">${concealed?.isConcealed ? "门清保留" : "副露已开门"}；防守分 ${candidate.defenseScore}</span></td>
           <td>${candidate.explanations[STRATEGY_MODES.DEFENSE]}<br><span class="muted">${candidate.explanations[STRATEGY_MODES.BALANCED]}</span></td>
         </tr>
       `,
@@ -681,6 +696,9 @@ function renderErrors(errors) {
   els.opponentIntents.className = "intent-grid empty";
   els.opponentIntents.textContent = "牌局合法后显示对手倾向。";
   setPill(els.winStatusPill, "未通过", "bad");
+  setPill(els.efficiencyStatusPill, "张数不匹配", "bad");
+  els.efficiencyDetail.className = "legality-card empty";
+  els.efficiencyDetail.textContent = errors.join(" ");
   els.winLegality.className = "legality-card empty";
   els.winLegality.textContent = "牌局合法后显示胡牌合法性。";
   els.fanSummary.className = "fan-summary empty";
@@ -708,6 +726,9 @@ function renderEmptyResult() {
   els.opponentIntents.className = "intent-grid empty";
   els.opponentIntents.textContent = "录入对手弃牌或副露后显示基础倾向。";
   setPill(els.winStatusPill, "未计算", "neutral");
+  setPill(els.efficiencyStatusPill, "未计算", "neutral");
+  els.efficiencyDetail.className = "legality-card empty";
+  els.efficiencyDetail.textContent = "点击计算后显示副露数量、当前暗手张数、阶段、标准向听与精确牌效状态。";
   els.winLegality.className = "legality-card empty";
   els.winLegality.textContent = "点击计算后显示暗手张数、副露组数、门清状态、胡牌类型、番型和规则原因。";
   els.fanSummary.className = "fan-summary empty";
