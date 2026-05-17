@@ -88,6 +88,20 @@ export function tileShort(id) {
   return TILE_TYPES[id].short;
 }
 
+export function tileIdFromShort(short) {
+  const normalized = String(short).trim();
+  const tile = TILE_TYPES.find(
+    (item) =>
+      item.short.toLowerCase() === normalized.toLowerCase() ||
+      item.label === normalized ||
+      String(item.id) === normalized,
+  );
+  if (!tile) {
+    throw new RangeError(`Invalid tile: ${short}`);
+  }
+  return tile.id;
+}
+
 export function isSuited(id) {
   assertTileId(id);
   return id < 27;

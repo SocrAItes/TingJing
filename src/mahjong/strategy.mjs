@@ -5,26 +5,17 @@ import {
   formatShanten,
   validateHand,
 } from "./engine.mjs";
+import { DEFAULT_RULE_CONFIG, normalizeRuleConfig } from "./rules.mjs";
+import { THIRTEEN_ORPHAN_IDS, getSuitProfile } from "./patterns.mjs";
+import { analyzeWaits, analyzeWinningHand, makeVisibleCounts } from "./scoring.mjs";
 import {
-  DEFAULT_RULE_CONFIG,
-  normalizeRuleConfig,
-} from "./rules.mjs";
-import {
-  THIRTEEN_ORPHAN_IDS,
-  getSuitProfile,
-} from "./patterns.mjs";
-import {
-  analyzeWaits,
-  analyzeWinningHand,
-  makeVisibleCounts,
-} from "./scoring.mjs";
-import {
-  TILE_TYPES,
-  countTiles,
-  createEmptyCounts,
-  removeTile,
-  tileLabel,
-} from "./tiles.mjs";
+  buildVisibleTileCounts,
+  createEmptyTableState,
+  estimateRemainingWallCount,
+  validateTableState,
+} from "./table.mjs";
+import { analyzeOpponents, analyzeTileRisk } from "./defense.mjs";
+import { createEmptyCounts, removeTile, tileLabel } from "./tiles.mjs";
 
 export { DEFAULT_RULE_CONFIG };
 
@@ -32,12 +23,14 @@ export const STRATEGY_MODES = {
   QUICK_WIN: "quickWin",
   BALANCED: "balanced",
   BIG_HAND: "bigHand",
+  DEFENSE: "defense",
 };
 
 export const STRATEGY_LABELS = {
   [STRATEGY_MODES.QUICK_WIN]: "鸡糊快攻",
   [STRATEGY_MODES.BALANCED]: "平衡胡牌",
   [STRATEGY_MODES.BIG_HAND]: "做大牌",
+  [STRATEGY_MODES.DEFENSE]: "防守优先",
 };
 
 export function mergeRuleConfig(config = {}) {
@@ -47,34 +40,46 @@ export function mergeRuleConfig(config = {}) {
 export function analyzeStrategy(counts, options = {}) {
   const rules = normalizeRuleConfig(options.rules);
   const extraVisibleCounts = options.extraVisibleCounts ?? createEmptyCounts();
+  const tableState = options.tableState ?? createEmptyTableState();
+  const context = options.context ?? {};
   const validation = validateHand(counts);
 
   if (!validation.ok) {
-    return {
-      ok: false,
-      rules,
-      validation,
-      current: null,
-      fanResult: null,
-      winAnalysis: null,
-      candidates: [],
-      routes: createEmptyRoutes(),
-      errors: validation.errors,
-    };
+    return failedAnalysis({ rules, validation, errors: validation.errors });
   }
 
-  const visibleCounts = makeVisibleCounts(validation.counts, extraVisibleCounts);
+  const tableValidation = validateTableState(validation.counts, tableState);
+  if (!tableValidation.isValid) {
+    return failedAnalysis({
+      rules,
+      validation,
+      table: {
+        state: tableValidation.tableState,
+        validation: tableValidation,
+        visibleCounts: null,
+        opponentIntents: [],
+        remainingWallCount: null,
+      },
+      errors: tableValidation.errors,
+    });
+  }
+
+  const visibleCounts = options.tableState
+    ? buildVisibleTileCounts({ hand: validation.counts, tableState }).counts
+    : makeVisibleCounts(validation.counts, extraVisibleCounts);
+  const opponentIntents = analyzeOpponents(tableState);
   const currentShanten = calculateShanten(validation.counts);
   const effectiveDraws = calculateEffectiveDraws(validation.counts, visibleCounts);
-  const winAnalysis = analyzeWinningHand(validation.counts, options.context ?? {}, rules);
+  const winAnalysis = analyzeWinningHand(validation.counts, context, rules);
   const currentWaitAnalysis =
-    validation.total === 13
-      ? analyzeWaits(validation.counts, visibleCounts, rules, options.context ?? {})
-      : null;
-  const fanResult = identifyBasicFans(validation.counts, rules, options.context ?? {});
+    validation.total === 13 ? analyzeWaits(validation.counts, visibleCounts, rules, context) : null;
+  const fanResult = identifyBasicFans(validation.counts, rules, context);
   const candidates =
     validation.total === 14
-      ? buildStrategyCandidates(validation.counts, visibleCounts, rules, options.context ?? {})
+      ? buildStrategyCandidates(validation.counts, visibleCounts, rules, context, {
+          tableState,
+          opponentIntents,
+        })
       : [];
   const routes = pickRoutes(candidates);
 
@@ -82,6 +87,13 @@ export function analyzeStrategy(counts, options = {}) {
     ok: true,
     rules,
     validation,
+    table: {
+      state: tableValidation.tableState,
+      validation: tableValidation,
+      visibleCounts,
+      opponentIntents,
+      remainingWallCount: estimateRemainingWallCount(validation.counts, tableState),
+    },
     current: {
       shanten: currentShanten,
       effectiveDraws,
@@ -131,9 +143,7 @@ export function evaluateFanPotential(counts, rulesInput = {}) {
   const rules = normalizeRuleConfig(rulesInput);
   const flush = getSuitProfile(counts);
   const pairSlots = counts.reduce((sum, count) => {
-    if (count === 4 && rules.sevenPairsAllowsQuadAsTwoPairs) {
-      return sum + 2;
-    }
+    if (count === 4 && rules.sevenPairsAllowsQuadAsTwoPairs) return sum + 2;
     return sum + (count >= 2 ? 1 : 0);
   }, 0);
   const tripletCount = counts.filter((count) => count >= 3).length;
@@ -184,7 +194,11 @@ export function evaluateFanPotential(counts, rulesInput = {}) {
 
   if (labels.length === 0) {
     labels.push(rules.allowChickenHand ? "鸡糊快攻" : "平胡基础");
-    notes.push(rules.allowChickenHand ? "未见明显大牌条件，速度价值更高。" : "鸡糊关闭，需要保留至少 1 Fan 的可能。");
+    notes.push(
+      rules.allowChickenHand
+        ? "未见明显大牌条件，速度价值更高。"
+        : "鸡糊关闭，需要保留至少 1 Fan 的可能。",
+    );
     score += rules.allowChickenHand ? 8 : 4;
   }
 
@@ -199,13 +213,11 @@ export function evaluateFanPotential(counts, rulesInput = {}) {
   };
 }
 
-function buildStrategyCandidates(counts, visibleCounts, rules, context) {
+function buildStrategyCandidates(counts, visibleCounts, rules, context, defenseContext) {
   const candidates = [];
 
   for (let discardId = 0; discardId < 34; discardId += 1) {
-    if (counts[discardId] === 0) {
-      continue;
-    }
+    if (counts[discardId] === 0) continue;
 
     const afterDiscard = removeTile(counts, discardId);
     const shantenAfter = calculateShanten(afterDiscard);
@@ -213,12 +225,17 @@ function buildStrategyCandidates(counts, visibleCounts, rules, context) {
     const waitAnalysis = analyzeWaits(afterDiscard, visibleCounts, rules, context);
     const fanPotential = evaluateFanPotential(afterDiscard, rules);
     const structureLoss = estimateStructureLoss(counts, discardId);
+    const risk = analyzeTileRisk(discardId, defenseContext.tableState, {
+      handCounts: counts,
+      opponentIntents: defenseContext.opponentIntents,
+    });
     const breakdown = scoreCandidateParts({
       shantenAfter,
       effectiveDraws,
       waitAnalysis,
       fanPotential,
       structureLoss,
+      riskScore: risk.riskScore,
       rules,
     });
     const routeScores = scoreRoutes(breakdown, rules, waitAnalysis);
@@ -231,42 +248,32 @@ function buildStrategyCandidates(counts, visibleCounts, rules, context) {
       waitAnalysis,
       fanPotential,
       structureLoss,
+      riskScore: risk.riskScore,
+      riskLevel: risk.riskLevel,
+      riskLabel: risk.riskLabel,
+      riskTags: risk.tags,
+      riskExplanation: risk.explanation,
+      defenseScore: breakdown.defense,
       breakdown,
       routeScores,
       winTypes: [...new Set(waitAnalysis.waits.map((wait) => wait.winTypeLabel))],
       ruleState: describeRuleState(waitAnalysis, rules),
-      explanations: {
-        [STRATEGY_MODES.QUICK_WIN]: explainCandidate(STRATEGY_MODES.QUICK_WIN, {
-          discardId,
-          shantenAfter,
-          effectiveDraws,
-          waitAnalysis,
-          fanPotential,
-          structureLoss,
-          breakdown,
-          rules,
-        }),
-        [STRATEGY_MODES.BALANCED]: explainCandidate(STRATEGY_MODES.BALANCED, {
-          discardId,
-          shantenAfter,
-          effectiveDraws,
-          waitAnalysis,
-          fanPotential,
-          structureLoss,
-          breakdown,
-          rules,
-        }),
-        [STRATEGY_MODES.BIG_HAND]: explainCandidate(STRATEGY_MODES.BIG_HAND, {
-          discardId,
-          shantenAfter,
-          effectiveDraws,
-          waitAnalysis,
-          fanPotential,
-          structureLoss,
-          breakdown,
-          rules,
-        }),
-      },
+      explanations: Object.fromEntries(
+        Object.values(STRATEGY_MODES).map((mode) => [
+          mode,
+          explainCandidate(mode, {
+            discardId,
+            shantenAfter,
+            effectiveDraws,
+            waitAnalysis,
+            fanPotential,
+            structureLoss,
+            breakdown,
+            rules,
+            risk,
+          }),
+        ]),
+      ),
     });
   }
 
@@ -274,6 +281,7 @@ function buildStrategyCandidates(counts, visibleCounts, rules, context) {
     return (
       right.routeScores[STRATEGY_MODES.BALANCED] -
         left.routeScores[STRATEGY_MODES.BALANCED] ||
+      left.riskScore - right.riskScore ||
       right.waitAnalysis.totalRemainingLegal - left.waitAnalysis.totalRemainingLegal ||
       left.shantenAfter - right.shantenAfter ||
       right.effectiveDraws.remainingCount - left.effectiveDraws.remainingCount ||
@@ -282,7 +290,15 @@ function buildStrategyCandidates(counts, visibleCounts, rules, context) {
   });
 }
 
-function scoreCandidateParts({ shantenAfter, effectiveDraws, waitAnalysis, fanPotential, structureLoss, rules }) {
+function scoreCandidateParts({
+  shantenAfter,
+  effectiveDraws,
+  waitAnalysis,
+  fanPotential,
+  structureLoss,
+  riskScore,
+  rules,
+}) {
   const speed = clamp(100 - Math.max(0, shantenAfter) * 28, 0, 100);
   const effective = clamp(effectiveDraws.remainingCount * 4 + effectiveDraws.draws.length * 5, 0, 100);
   const legalWaits = clamp(
@@ -294,6 +310,7 @@ function scoreCandidateParts({ shantenAfter, effectiveDraws, waitAnalysis, fanPo
   const structure = clamp(100 - structureLoss * 12, 0, 100);
   const fanScore = fanPotential.score;
   const specialWin = specialPotentialScore(fanPotential);
+  const defense = clamp(100 - riskScore + Math.max(0, 2 - shantenAfter) * 4, 0, 100);
   const ruleFit =
     waitAnalysis.legalWaitCount > 0
       ? 95
@@ -312,6 +329,8 @@ function scoreCandidateParts({ shantenAfter, effectiveDraws, waitAnalysis, fanPo
     legalWaits: Math.round(legalWaits),
     illegalPenalty: Math.round(illegalPenalty),
     specialWin: Math.round(specialWin),
+    risk: Math.round(riskScore),
+    defense: Math.round(defense),
   };
 }
 
@@ -322,30 +341,55 @@ function scoreRoutes(breakdown, rules, waitAnalysis) {
       : 0;
 
   return {
-    [STRATEGY_MODES.QUICK_WIN]: clamp(Math.round(
-      breakdown.speed * 0.34 +
-        breakdown.effective * 0.24 +
-        breakdown.legalWaits * 0.29 +
-        breakdown.ruleFit * 0.13 -
-        chickenPenalty,
-    ), 0, 100),
-    [STRATEGY_MODES.BALANCED]: clamp(Math.round(
-      breakdown.speed * 0.24 +
-        breakdown.effective * 0.19 +
-        breakdown.legalWaits * 0.27 +
-        breakdown.fanPotential * 0.16 +
-        breakdown.structure * 0.09 +
-        breakdown.ruleFit * 0.05 -
-        breakdown.illegalPenalty * 0.25,
-    ), 0, 100),
-    [STRATEGY_MODES.BIG_HAND]: clamp(Math.round(
-      breakdown.fanPotential * 0.38 +
-        breakdown.specialWin * 0.2 +
-        breakdown.structure * 0.14 +
-        breakdown.legalWaits * 0.13 +
-        breakdown.speed * 0.09 +
-        breakdown.effective * 0.06,
-    ), 0, 100),
+    [STRATEGY_MODES.QUICK_WIN]: clamp(
+      Math.round(
+        breakdown.speed * 0.34 +
+          breakdown.effective * 0.24 +
+          breakdown.legalWaits * 0.29 +
+          breakdown.ruleFit * 0.13 -
+          chickenPenalty,
+      ),
+      0,
+      100,
+    ),
+    [STRATEGY_MODES.BALANCED]: clamp(
+      Math.round(
+        breakdown.speed * 0.24 +
+          breakdown.effective * 0.19 +
+          breakdown.legalWaits * 0.27 +
+          breakdown.fanPotential * 0.16 +
+          breakdown.structure * 0.09 +
+          breakdown.ruleFit * 0.05 -
+          breakdown.illegalPenalty * 0.25 -
+          breakdown.risk * 0.18,
+      ),
+      0,
+      100,
+    ),
+    [STRATEGY_MODES.BIG_HAND]: clamp(
+      Math.round(
+        breakdown.fanPotential * 0.38 +
+          breakdown.specialWin * 0.2 +
+          breakdown.structure * 0.14 +
+          breakdown.legalWaits * 0.13 +
+          breakdown.speed * 0.09 +
+          breakdown.effective * 0.06 -
+          breakdown.risk * 0.08,
+      ),
+      0,
+      100,
+    ),
+    [STRATEGY_MODES.DEFENSE]: clamp(
+      Math.round(
+        breakdown.defense * 0.62 +
+          breakdown.structure * 0.13 +
+          breakdown.speed * 0.1 +
+          breakdown.legalWaits * 0.1 +
+          breakdown.ruleFit * 0.05,
+      ),
+      0,
+      100,
+    ),
   };
 }
 
@@ -355,6 +399,7 @@ function pickRoutes(candidates) {
     const best = [...candidates].sort((left, right) => {
       return (
         right.routeScores[mode] - left.routeScores[mode] ||
+        left.riskScore - right.riskScore ||
         right.waitAnalysis.totalRemainingLegal - left.waitAnalysis.totalRemainingLegal ||
         left.shantenAfter - right.shantenAfter ||
         right.effectiveDraws.remainingCount - left.effectiveDraws.remainingCount
@@ -375,16 +420,29 @@ function pickRoutes(candidates) {
 function buildRouteSummary(mode, candidate) {
   const waits = candidate.waitAnalysis;
   if (mode === STRATEGY_MODES.QUICK_WIN) {
-    return `打 ${candidate.discardLabel} 后为 ${formatShanten(candidate.shantenAfter)}，合法听口 ${waits.legalWaitCount} 种，合法剩余 ${waits.totalRemainingLegal} 张。`;
+    return `打 ${candidate.discardLabel} 后为 ${formatShanten(candidate.shantenAfter)}，合法听口 ${waits.legalWaitCount} 种，合法剩余 ${waits.totalRemainingLegal} 张，危险度 ${candidate.riskScore}。`;
   }
   if (mode === STRATEGY_MODES.BIG_HAND) {
-    return `打 ${candidate.discardLabel} 保留 ${candidate.fanPotential.labels.join("、")}，特殊牌型分 ${candidate.breakdown.specialWin}。`;
+    return `打 ${candidate.discardLabel} 保留 ${candidate.fanPotential.labels.join("、")}，特殊牌型分 ${candidate.breakdown.specialWin}，危险度 ${candidate.riskScore}。`;
   }
-  return `打 ${candidate.discardLabel}，速度 ${candidate.breakdown.speed}、合法听口 ${waits.legalWaitCount}、番型 ${candidate.breakdown.fanPotential} 较均衡。`;
+  if (mode === STRATEGY_MODES.DEFENSE) {
+    return `打 ${candidate.discardLabel}，危险度 ${candidate.riskScore}（${candidate.riskLabel}），防守分 ${candidate.defenseScore}。`;
+  }
+  return `打 ${candidate.discardLabel}，速度 ${candidate.breakdown.speed}、合法听口 ${waits.legalWaitCount}、番型 ${candidate.breakdown.fanPotential}、危险度 ${candidate.riskScore}。`;
 }
 
 function explainCandidate(mode, data) {
-  const { discardId, shantenAfter, effectiveDraws, waitAnalysis, fanPotential, structureLoss, breakdown, rules } = data;
+  const {
+    discardId,
+    shantenAfter,
+    effectiveDraws,
+    waitAnalysis,
+    fanPotential,
+    structureLoss,
+    breakdown,
+    rules,
+    risk,
+  } = data;
   const drawText = formatDraws(effectiveDraws);
   const waitText = formatWaits(waitAnalysis);
   const ruleText =
@@ -399,14 +457,18 @@ function explainCandidate(mode, data) {
         : "会拆掉较强连接，需要确认收益足够。";
 
   if (mode === STRATEGY_MODES.QUICK_WIN) {
-    return `快攻建议打 ${tileLabel(discardId)}：打后 ${formatShanten(shantenAfter)}，${drawText}${waitText}${ruleText}`;
+    return `快攻建议打 ${tileLabel(discardId)}：打后 ${formatShanten(shantenAfter)}，${drawText}${waitText}${ruleText}${risk.riskScore >= 70 ? " 但这张危险度偏高，若对手疑似听牌应转防守。" : ""}`;
   }
 
   if (mode === STRATEGY_MODES.BIG_HAND) {
-    return `大牌路线打 ${tileLabel(discardId)}：保留 ${fanPotential.labels.join("、")}，特殊牌型分 ${breakdown.specialWin}。${waitText}${structureText}`;
+    return `大牌路线打 ${tileLabel(discardId)}：保留 ${fanPotential.labels.join("、")}，特殊牌型分 ${breakdown.specialWin}。${waitText}${structureText}${risk.riskScore >= 70 ? " 继续做大牌需要打危险牌，当前不建议强做。" : ""}`;
   }
 
-  return `平衡建议打 ${tileLabel(discardId)}：打后 ${formatShanten(shantenAfter)}，${drawText}${waitText}番型保留 ${fanPotential.labels.join("、")}，${structureText}`;
+  if (mode === STRATEGY_MODES.DEFENSE) {
+    return `防守建议打 ${tileLabel(discardId)}：危险度 ${risk.riskScore}（${risk.riskLabel}），标签 ${risk.tags.join("、")}。${risk.explanation}`;
+  }
+
+  return `平衡建议打 ${tileLabel(discardId)}：打后 ${formatShanten(shantenAfter)}，${drawText}${waitText}番型保留 ${fanPotential.labels.join("、")}，${structureText}${risk.riskScore >= 70 ? " 这张进攻收益不错但危险度偏高，平衡路线已扣分。" : ""}`;
 }
 
 function formatDraws(effectiveDraws) {
@@ -456,6 +518,22 @@ function createEmptyRoutes() {
     [STRATEGY_MODES.QUICK_WIN]: null,
     [STRATEGY_MODES.BALANCED]: null,
     [STRATEGY_MODES.BIG_HAND]: null,
+    [STRATEGY_MODES.DEFENSE]: null,
+  };
+}
+
+function failedAnalysis({ rules, validation, table = null, errors }) {
+  return {
+    ok: false,
+    rules,
+    validation,
+    table,
+    current: null,
+    fanResult: null,
+    winAnalysis: null,
+    candidates: [],
+    routes: createEmptyRoutes(),
+    errors,
   };
 }
 
