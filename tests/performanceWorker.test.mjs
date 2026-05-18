@@ -448,4 +448,146 @@ const autoMode = await runSimulationAsync({
 });
 assert.equal(autoMode.executionMode, "fallback", "auto mode in Node should still use fallback");
 
+// === cacheMode=refresh: 4-step sequence ===
+clearSimulationCache();
+// Step 1: auto + cacheMode=auto populates cache
+const refreshSeed = 2000;
+const refreshConfig = { trials: 40, maxSelfDraws: 3, seed: refreshSeed, discardPolicy: "balanced" };
+const refreshCandidates = [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }];
+const refresh1 = await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: refreshCandidates, simulationConfig: refreshConfig, useWorker: false,
+});
+assert.equal(refresh1.cacheHit, false, "refresh step 1: first run should not be cache hit");
+assert.ok(refresh1.ok, "refresh step 1: should succeed");
+
+// Step 2: auto + cacheMode=auto should hit cache
+const refresh2 = await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: refreshCandidates, simulationConfig: refreshConfig, useWorker: false,
+});
+assert.equal(refresh2.executionMode, "cache", "refresh step 2: should hit cache");
+assert.equal(refresh2.cacheHit, true, "refresh step 2: cacheHit should be true");
+
+// Step 3: auto + cacheMode=refresh should NOT hit cache, should recompute
+const refresh3 = await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: refreshCandidates, simulationConfig: refreshConfig, useWorker: false,
+  cacheMode: "refresh",
+});
+assert.notEqual(refresh3.executionMode, "cache", "refresh step 3: refresh should not return cache");
+assert.equal(refresh3.cacheHit, false, "refresh step 3: cacheHit should be false");
+assert.ok(refresh3.ok, "refresh step 3: should succeed");
+
+// Step 4: auto + cacheMode=auto should hit cache again (refresh overwrote it)
+const refresh4 = await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: refreshCandidates, simulationConfig: refreshConfig, useWorker: false,
+});
+assert.equal(refresh4.executionMode, "cache", "refresh step 4: should hit cache after refresh");
+assert.equal(refresh4.cacheHit, true, "refresh step 4: cacheHit should be true");
+
+// === cacheMode=bypass: does not read or write cache ===
+clearSimulationCache();
+const bypassSeed = 2100;
+const bypassConfig = { trials: 40, maxSelfDraws: 3, seed: bypassSeed, discardPolicy: "balanced" };
+const bypassCandidates = [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }];
+
+// Populate cache
+await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: bypassCandidates, simulationConfig: bypassConfig, useWorker: false,
+});
+
+// Bypass should NOT hit cache
+const bypass1 = await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: bypassCandidates, simulationConfig: bypassConfig, useWorker: false,
+  cacheMode: "bypass",
+});
+assert.notEqual(bypass1.executionMode, "cache", "bypass should not return cache");
+assert.equal(bypass1.cacheHit, false, "bypass cacheHit should be false");
+assert.ok(bypass1.ok, "bypass should succeed");
+
+// After bypass, cache should still be intact (bypass doesn't delete)
+const afterBypass = await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: bypassCandidates, simulationConfig: bypassConfig, useWorker: false,
+});
+assert.equal(afterBypass.executionMode, "cache", "after bypass, cache should still exist");
+assert.equal(afterBypass.cacheHit, true, "after bypass, cache should still be hit");
+
+// === forceExecutionMode=worker ignores useWorker=false ===
+let workerFactoryCalled = false;
+const forcedWorkerWithFactory = await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 2200, discardPolicy: "balanced" },
+  useWorker: false,
+  forceExecutionMode: "worker",
+  workerSupported: () => true,
+  workerFactory: () => { workerFactoryCalled = true; throw new Error("worker factory marker"); },
+});
+assert.equal(workerFactoryCalled, true, "forced worker should call workerFactory even when useWorker=false");
+assert.notEqual(forcedWorkerWithFactory.executionMode, "fallback", "forced worker should not fallback");
+assert.equal(forcedWorkerWithFactory.ok, false, "forced worker with factory error should fail");
+assert.ok(
+  forcedWorkerWithFactory.executionMode === "failed" || forcedWorkerWithFactory.executionMode === "worker-unavailable",
+  "forced worker failure should be failed or worker-unavailable"
+);
+assert.ok(
+  forcedWorkerWithFactory.errors.some((e) => e.includes("marker")),
+  "forced worker failure should contain error message"
+);
+
+// === forceExecutionMode=worker + workerSupported=false ===
+const forcedWorkerUnsupported = await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 2300, discardPolicy: "balanced" },
+  useWorker: true,
+  forceExecutionMode: "worker",
+  workerSupported: () => false,
+});
+assert.equal(forcedWorkerUnsupported.ok, false, "forced worker with unsupported should fail");
+assert.equal(forcedWorkerUnsupported.executionMode, "worker-unavailable", "should be worker-unavailable");
+assert.equal(forcedWorkerUnsupported.cacheHit, false, "should not report cache hit");
+
+// === forceExecutionMode=auto + useWorker=false should fallback ===
+const autoNoWorker = await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 2400, discardPolicy: "balanced" },
+  useWorker: false,
+  forceExecutionMode: "auto",
+});
+assert.equal(autoNoWorker.executionMode, "fallback", "auto + useWorker=false should fallback");
+assert.ok(autoNoWorker.ok, "auto + useWorker=false should succeed");
+
+// === forceExecutionMode=auto + workerSupported=false should fallback ===
+const autoUnsupported = await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 2500, discardPolicy: "balanced" },
+  useWorker: true,
+  forceExecutionMode: "auto",
+  workerSupported: () => false,
+});
+assert.equal(autoUnsupported.executionMode, "fallback", "auto + workerSupported=false should fallback");
+assert.ok(autoUnsupported.ok, "auto + workerSupported=false should succeed");
+
+// === forceExecutionMode=fallback should not call workerFactory ===
+let fallbackFactoryCalled = false;
+const forcedFallbackCheck = await runSimulationAsync({
+  concealedHand: oneMeldWin, selfMelds: [selfPong], tableState, ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 2600, discardPolicy: "balanced" },
+  useWorker: true,
+  forceExecutionMode: "fallback",
+  workerFactory: () => { fallbackFactoryCalled = true; throw new Error("should not be called"); },
+});
+assert.equal(fallbackFactoryCalled, false, "forced fallback should NOT call workerFactory");
+assert.equal(forcedFallbackCheck.executionMode, "fallback", "forced fallback should be fallback");
+assert.ok(forcedFallbackCheck.ok, "forced fallback should succeed");
+
 console.log("performance worker tests passed");

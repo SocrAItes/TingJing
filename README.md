@@ -1,6 +1,6 @@
-# TingJing 麻将策略教练 v1.2.1
+# TingJing 麻将策略教练 v1.2.2
 
-当前阶段在 v1.1 复盘训练系统基础上，新增异步蒙特卡洛模拟、Web Worker 执行、模拟缓存和统一验证脚本。v1.2.1 为稳定性修复版本。系统仍以无花 34 种牌、港式/广东无花基础规则 Beta 为默认口径。
+当前阶段在 v1.1 复盘训练系统基础上，新增异步蒙特卡洛模拟、Web Worker 执行、模拟缓存和统一验证脚本。v1.2.2 为执行语义修复版本，修正缓存/强制模式语义和 UI 状态保护。系统仍以无花 34 种牌、港式/广东无花基础规则 Beta 为默认口径。
 
 ## 主链路
 
@@ -87,11 +87,17 @@ v1.0 起的蒙特卡洛模拟是自家牌效抽样，不是完整四家博弈模
 - 做大牌
 - 防守优先
 
-v1.2 模拟执行方式：
+v1.2.2 模拟执行方式：
 
-- 浏览器支持 Worker 时，自动使用 Web Worker。
-- Worker 不可用时（如部分 file:// 环境或安全策略限制），自动降级为主线程分片执行。
-- 同一配置第二次运行会命中缓存，直接返回上次结果。
+- `forceExecutionMode` 控制执行路径：`auto` | `worker` | `fallback`。
+- `cacheMode` 控制缓存行为：`auto` | `bypass` | `refresh`。
+- auto + cacheMode=auto：允许读缓存，命中时 `executionMode=cache`；未命中时正常计算并写入缓存。
+- auto + cacheMode=bypass：不读缓存，不写缓存，正常执行。
+- auto + cacheMode=refresh：不读缓存，重新计算，计算成功后覆盖缓存。
+- force worker：跳过缓存，必须尝试 Worker，优先级高于 `useWorker`。Worker 不可用或创建失败时明确失败，不 fallback。
+- force fallback：跳过缓存，必须主线程分片执行，不尝试 Worker。
+- 浏览器支持 Worker 时，auto 模式自动使用 Web Worker。
+- Worker 不可用时（如部分 file:// 环境或安全策略限制），auto 模式自动降级为主线程分片执行。
 - 运行中可点击取消按钮中断。
 
 训练用 EV 只用于策略比较，不代表真钱收益，也不进行输赢结算。
@@ -174,6 +180,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.2.ps1
 - Worker 脚本 URL 基于 `import.meta.url` 解析，不依赖 `document.baseURI`。
 - 主线程 fallback 以试验批次为粒度分片，取消和进度回调在批次之间生效，不阻塞主线程。
 - 缓存 key 包含候选弃牌的 discardId、riskScore 和 legalWaitCount，不同风险值不会命中同一缓存。
+- 强制模式（force worker / force fallback）不读写缓存，避免污染验证结果。
 - v1.2 不包含摄像头识别 / OCR。
 - v1.2 不包含云同步或账号系统。
 

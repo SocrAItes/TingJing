@@ -629,8 +629,10 @@ async function runSimulation() {
     }
   }
 
-  state.simulationRunning = true;
+  const config = readSimulationConfig();
   const requestId = "ui-" + Date.now().toString(36);
+
+  state.simulationRunning = true;
   state.simulationRequestId = requestId;
   state.simulationAbortController = new AbortController();
 
@@ -643,10 +645,7 @@ async function runSimulation() {
   els.simulationProgressText.textContent = "0%";
   els.simulationProgressPercent.textContent = "";
   setPill(els.simulationStatusPill, "模拟中", "warn");
-  updateDiagnostics({ status: "running", executionMode: "", completedTrials: 0, totalTrials: 0, percent: 0, durationMs: 0, trialsPerSecond: 0, error: "", fallbackReason: "", cacheHit: false, cacheMode: config.cacheMode || "auto" });
-
-  const config = readSimulationConfig();
-  const startTime = Date.now();
+  updateDiagnostics({ status: "running", executionMode: "", completedTrials: 0, totalTrials: 0, percent: 0, durationMs: 0, trialsPerSecond: 0, error: "", fallbackReason: "", cacheHit: false, cacheMode: config.cacheMode || "auto", requestId });
 
   try {
     const result = await runSimulationAsync({
@@ -676,6 +675,7 @@ async function runSimulation() {
           completedTrials: info.completedTrials,
           totalTrials: info.totalTrials,
           percent: info.percent,
+          requestId,
         });
       },
     });
@@ -686,7 +686,7 @@ async function runSimulation() {
       setPill(els.simulationStatusPill, "已取消", "warn");
       els.simulationSummary.className = "legality-card empty";
       els.simulationSummary.textContent = "模拟已取消。";
-      updateDiagnostics({ status: "cancelled" });
+      updateDiagnostics({ status: "cancelled", requestId });
     } else if (result.ok && result.result) {
       applySimulationResult(result.result);
       renderCandidates(state.lastAnalysis);
@@ -716,19 +716,20 @@ async function runSimulation() {
         fallbackReason: result.fallbackReason || "",
         cacheHit: result.cacheHit === true,
         cacheMode: config.cacheMode || "auto",
+        requestId,
       });
     } else {
       setPill(els.simulationStatusPill, "模拟失败", "bad");
       els.simulationSummary.className = "legality-card";
       els.simulationSummary.innerHTML = `<strong>模拟失败</strong><p>${(result.errors || []).join(" ")}</p>`;
-      updateDiagnostics({ status: "failed", error: (result.errors || []).join(" ") });
+      updateDiagnostics({ status: "failed", error: (result.errors || []).join(" "), requestId });
     }
   } catch (err) {
     if (state.simulationRequestId !== requestId) return;
     setPill(els.simulationStatusPill, "模拟失败", "bad");
     els.simulationSummary.className = "legality-card";
     els.simulationSummary.innerHTML = `<strong>模拟异常</strong><p>${err.message || String(err)}</p>`;
-    updateDiagnostics({ status: "failed", error: err.message || String(err) });
+    updateDiagnostics({ status: "failed", error: err.message || String(err), requestId });
   } finally {
     if (state.simulationRequestId === requestId) {
       state.simulationRunning = false;
@@ -771,6 +772,7 @@ function updateDiagnostics(fields) {
   if (fields.fallbackReason !== undefined) el.dataset.fallbackReason = fields.fallbackReason;
   if (fields.cacheHit !== undefined) el.dataset.cacheHit = String(fields.cacheHit);
   if (fields.cacheMode !== undefined) el.dataset.cacheMode = fields.cacheMode;
+  if (fields.requestId !== undefined) el.dataset.requestId = fields.requestId;
 }
 
 function renderWinLegality(analysis) {
