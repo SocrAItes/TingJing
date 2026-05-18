@@ -1,6 +1,6 @@
-# TingJing 麻将策略教练 v1.1
+# TingJing 麻将策略教练 v1.2
 
-当前阶段在 v1.0 蒙特卡洛模拟与风险修正 EV 基础上，新增复盘保存、训练题库和 JSON 导入 / 导出。系统仍以无花 34 种牌、港式/广东无花基础规则 Beta 为默认口径。
+当前阶段在 v1.1 复盘训练系统基础上，新增异步蒙特卡洛模拟、Web Worker 执行、模拟缓存和统一验证脚本。系统仍以无花 34 种牌、港式/广东无花基础规则 Beta 为默认口径。
 
 ## 主链路
 
@@ -32,6 +32,15 @@
   - 风险修正 EV。
   - 规则推荐与模拟推荐对比。
   - 模拟结果接入候选弃牌表。
+- 异步模拟（v1.2 新增）：
+  - Web Worker 优先执行。
+  - 主线程分片 fallback（每候选 yield 一次）。
+  - 模拟进度回调。
+  - AbortController 取消支持。
+  - 模拟结果缓存（LRU，最多 50 条）。
+  - 稳定 cache key（对象 key 顺序无关）。
+  - 执行方式标记（Worker / 主线程）。
+  - 耗时与 trials/s 性能指标。
 - 复盘快照：
   - 当前场景保存。
   - 复盘历史。
@@ -48,6 +57,10 @@
   - localStorage 本地保存。
   - JSON 导入 / 导出。
   - 损坏 JSON 与 localStorage 不可用时安全降级。
+- 统一验证脚本（v1.2 新增）：
+  - 一键运行所有测试。
+  - 一键检查所有源码语法。
+  - 输出通过 / 失败 / 跳过汇总。
 
 ## 复盘与训练说明
 
@@ -66,7 +79,75 @@ v1.0 起的蒙特卡洛模拟是自家牌效抽样，不是完整四家博弈模
 - 做大牌
 - 防守优先
 
+v1.2 模拟执行方式：
+
+- 浏览器支持 Worker 时，自动使用 Web Worker。
+- Worker 不可用时（如部分 file:// 环境或安全策略限制），自动降级为主线程分片执行。
+- 同一配置第二次运行会命中缓存，直接返回上次结果。
+- 运行中可点击取消按钮中断。
+
 训练用 EV 只用于策略比较，不代表真钱收益，也不进行输赢结算。
+
+## 性能能力
+
+- 200 次模拟：通常在数秒内完成。
+- 1000 次模拟：可运行完成。
+- 3000 次模拟：可运行完成。
+- 模拟期间 UI 会显示进度。
+- Worker 模式下不阻塞主线程。
+- 主线程 fallback 模式下会在每个候选后 yield 事件循环。
+
+## 验证
+
+一键验证：
+
+```bash
+node scripts/validate-all.mjs
+```
+
+分步验证：
+
+```bash
+node tests/mahjongEngine.test.mjs
+node tests/strategy.test.mjs
+node tests/rules.test.mjs
+node tests/tableDefense.test.mjs
+node tests/melds.test.mjs
+node tests/shantenMelds.test.mjs
+node tests/simulation.test.mjs
+node tests/reviewTraining.test.mjs
+node tests/performanceWorker.test.mjs
+
+node --check src/app.mjs
+node --check src/mahjong/engine.mjs
+node --check src/mahjong/strategy.mjs
+node --check src/mahjong/rules.mjs
+node --check src/mahjong/patterns.mjs
+node --check src/mahjong/scoring.mjs
+node --check src/mahjong/tiles.mjs
+node --check src/mahjong/table.mjs
+node --check src/mahjong/defense.mjs
+node --check src/mahjong/melds.mjs
+node --check src/mahjong/shanten.mjs
+node --check src/mahjong/ukeire.mjs
+node --check src/mahjong/random.mjs
+node --check src/mahjong/simulation.mjs
+node --check src/mahjong/simulationAsync.mjs
+node --check src/mahjong/simulationWorker.mjs
+node --check src/mahjong/ev.mjs
+node --check src/mahjong/review.mjs
+node --check src/mahjong/training.mjs
+node --check src/mahjong/storage.mjs
+node --check src/mahjong/cache.mjs
+```
+
+当前项目没有 `package.json`，没有 npm typecheck / lint / build 脚本可运行。
+
+浏览器验证（需要 Chrome remote debugging）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\artifacts\browser-validate-v1.2.ps1
+```
 
 ## 支持边界
 
@@ -81,6 +162,9 @@ v1.0 起的蒙特卡洛模拟是自家牌效抽样，不是完整四家博弈模
 - 当前不包含机器学习或强化学习。
 - 当前不包含真钱收益计算。
 - 当前不包含线上牌局接入。
+- Web Worker 在部分 file:// 或安全策略环境下可能不可用，会自动降级为主线程分片执行。
+- v1.2 不包含摄像头识别 / OCR。
+- v1.2 不包含云同步或账号系统。
 
 ## 未完成
 
@@ -92,37 +176,3 @@ v1.0 起的蒙特卡洛模拟是自家牌效抽样，不是完整四家博弈模
 - 尚未实现完整抢杠 / 杠上花规则。
 - 尚未实现真实线上牌局接入。
 - 尚未实现账号系统或云同步。
-
-## 验证
-
-```powershell
-node tests\mahjongEngine.test.mjs
-node tests\strategy.test.mjs
-node tests\rules.test.mjs
-node tests\tableDefense.test.mjs
-node tests\melds.test.mjs
-node tests\shantenMelds.test.mjs
-node tests\simulation.test.mjs
-node tests\reviewTraining.test.mjs
-
-node --check src\app.mjs
-node --check src\mahjong\engine.mjs
-node --check src\mahjong\strategy.mjs
-node --check src\mahjong\rules.mjs
-node --check src\mahjong\patterns.mjs
-node --check src\mahjong\scoring.mjs
-node --check src\mahjong\tiles.mjs
-node --check src\mahjong\table.mjs
-node --check src\mahjong\defense.mjs
-node --check src\mahjong\melds.mjs
-node --check src\mahjong\shanten.mjs
-node --check src\mahjong\ukeire.mjs
-node --check src\mahjong\random.mjs
-node --check src\mahjong\simulation.mjs
-node --check src\mahjong\ev.mjs
-node --check src\mahjong\review.mjs
-node --check src\mahjong\training.mjs
-node --check src\mahjong\storage.mjs
-```
-
-当前项目没有 `package.json` 时，没有 npm typecheck / lint / build 脚本可运行。

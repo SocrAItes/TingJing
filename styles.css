@@ -395,6 +395,54 @@ h2 {
   cursor: wait;
 }
 
+.cancel-action {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.simulation-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.progress-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.15s ease;
+}
+
+.progress-text {
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 800;
+  min-width: 36px;
+}
+
+.progress-detail {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.simulation-mode {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
 .target-row {
   margin-bottom: 14px;
 }

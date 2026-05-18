@@ -45,6 +45,14 @@ import {
   tileIdFromShort,
   tileShort,
 } from "./mahjong/tiles.mjs";
+import {
+  runSimulationAsync,
+  cancelActiveSimulation,
+  isWorkerSupported,
+  clearSimulationCache,
+  getSimulationCache,
+} from "./mahjong/simulationAsync.mjs";
+import { simulateDiscardOptions } from "./mahjong/simulation.mjs";
 
 const TABLE_TARGETS = {
   myDiscards: { label: "我的弃牌", rack: "myDiscardRack" },
@@ -71,6 +79,9 @@ const state = {
   trainingQuestions: [],
   activeQuestion: null,
   lastComparison: null,
+  simulationRunning: false,
+  simulationAbortController: null,
+  simulationRequestId: null,
 };
 
 const els = {
@@ -123,6 +134,11 @@ const els = {
   simulationPolicy: document.querySelector("#simulation-policy"),
   simulationSeed: document.querySelector("#simulation-seed"),
   runSimulationButton: document.querySelector("#run-simulation-button"),
+  cancelSimulationButton: document.querySelector("#cancel-simulation-button"),
+  simulationProgress: document.querySelector("#simulation-progress"),
+  simulationProgressText: document.querySelector("#simulation-progress-text"),
+  simulationProgressPercent: document.querySelector("#simulation-progress-percent"),
+  simulationMode: document.querySelector("#simulation-mode"),
   simulationSummary: document.querySelector("#simulation-summary"),
   reviewTitle: document.querySelector("#review-title"),
   reviewTags: document.querySelector("#review-tags"),
@@ -171,6 +187,7 @@ function init() {
   });
   els.calculateButton.addEventListener("click", () => calculate());
   els.runSimulationButton.addEventListener("click", runSimulation);
+  els.cancelSimulationButton.addEventListener("click", cancelSimulation);
   els.saveReviewButton.addEventListener("click", saveCurrentReview);
   els.generateReviewButton.addEventListener("click", generateDecisionReview);
   els.submitTrainingAnswer.addEventListener("click", submitTrainingAnswer);
@@ -531,7 +548,6 @@ function calculate(options = {}) {
   const analysis = analyzeStrategy(state.handCounts, {
     rules: state.rules,
     tableState: state.tableState,
-    simulationConfig: options.simulationConfig,
   });
   state.lastAnalysis = analysis;
   renderHand();
@@ -566,7 +582,40 @@ function calculate(options = {}) {
   }
 }
 
+function applySimulationResult(simulation) {
+  if (!state.lastAnalysis) return;
+  const byDiscard = new Map(simulation.results.map((r) => [r.discard, r]));
+  state.lastAnalysis.candidates.forEach((candidate) => {
+    const result = byDiscard.get(candidate.discardId);
+    if (!result) return;
+    candidate.simulation = result;
+    candidate.winRate = result.winRate;
+    candidate.averageDrawsToWin = result.averageDrawsToWin;
+    candidate.averageFanOnWin = result.averageFanOnWin;
+    candidate.riskAdjustedValue = result.riskAdjustedValue;
+    candidate.simulationRank = result.simulationRank;
+  });
+
+  const ruleBest = state.lastAnalysis.candidates[0]?.discardId ?? null;
+  const simBest = simulation.bestByRiskAdjustedValue;
+  const ruleLabel = ruleBest === null ? "无" : tileShort(ruleBest);
+  const simLabel = simBest === null ? "无" : tileShort(simBest);
+
+  state.lastAnalysis.simulation = {
+    ...simulation,
+    ruleRecommendation: ruleBest,
+    simulationRecommendation: simBest,
+    isSameRecommendation: ruleBest !== null && ruleBest === simBest,
+    explanation:
+      ruleBest === simBest
+        ? `规则推荐与模拟推荐一致，均倾向打 ${simLabel}。`
+        : `规则推荐偏向打 ${ruleLabel}；模拟结果按未来自摸抽样与风险修正后更倾向打 ${simLabel}。`,
+  };
+}
+
 async function runSimulation() {
+  if (state.simulationRunning) return;
+
   if (!state.lastAnalysis?.ok || !state.lastAnalysis.candidates.length) {
     calculate();
     if (!state.lastAnalysis?.ok || !state.lastAnalysis.candidates.length) {
@@ -575,15 +624,103 @@ async function runSimulation() {
     }
   }
 
-  setPill(els.simulationStatusPill, "模拟中", "warn");
+  state.simulationRunning = true;
+  const requestId = "ui-" + Date.now().toString(36);
+  state.simulationRequestId = requestId;
+  state.simulationAbortController = new AbortController();
+
   els.runSimulationButton.disabled = true;
   els.runSimulationButton.textContent = "模拟中...";
-  await new Promise((resolve) => requestAnimationFrame(resolve));
+  els.cancelSimulationButton.style.display = "";
+  els.cancelSimulationButton.disabled = false;
+  els.simulationProgress.style.display = "";
+  setProgressWidth(0);
+  els.simulationProgressText.textContent = "0%";
+  els.simulationProgressPercent.textContent = "";
+  setPill(els.simulationStatusPill, "模拟中", "warn");
+
+  const config = readSimulationConfig();
+  const startTime = Date.now();
+
   try {
-    calculate({ simulationConfig: readSimulationConfig() });
+    const result = await runSimulationAsync({
+      concealedHand: state.handCounts,
+      selfMelds: getSelfMelds(),
+      tableState: state.tableState,
+      ruleConfig: state.rules,
+      candidates: state.lastAnalysis.candidates.map((c) => ({
+        discardId: c.discardId,
+        riskScore: c.riskScore,
+        legalWaitCount: c.legalWaitCount,
+      })),
+      simulationConfig: config,
+      useWorker: true,
+      signal: state.simulationAbortController.signal,
+      onProgress: (info) => {
+        if (state.simulationRequestId !== requestId) return;
+        setProgressWidth(info.percent);
+        els.simulationProgressText.textContent = `${info.percent}%`;
+        els.simulationProgressPercent.textContent =
+          `${info.completedTrials} / ${info.totalTrials}` +
+          (info.usedWorker ? " (Worker)" : " (主线程)");
+      },
+    });
+
+    if (state.simulationRequestId !== requestId) return;
+
+    if (result.cancelled) {
+      setPill(els.simulationStatusPill, "已取消", "warn");
+      els.simulationSummary.className = "legality-card empty";
+      els.simulationSummary.textContent = "模拟已取消。";
+    } else if (result.ok && result.result) {
+      applySimulationResult(result.result);
+      renderCandidates(state.lastAnalysis);
+      renderSimulationSummary(state.lastAnalysis);
+
+      if (result.result.fromCache) {
+        setPill(els.simulationStatusPill, `${config.trials} 次(缓存)`, "good");
+      }
+
+      const perfInfo = result.result.durationMs
+        ? `\n耗时 ${(result.result.durationMs / 1000).toFixed(1)}s`
+        : "";
+      const modeInfo = result.usedWorker ? "Worker" : "主线程";
+      els.simulationMode.textContent = `执行方式：${modeInfo}${perfInfo}`;
+    } else {
+      setPill(els.simulationStatusPill, "模拟失败", "bad");
+      els.simulationSummary.className = "legality-card";
+      els.simulationSummary.innerHTML = `<strong>模拟失败</strong><p>${(result.errors || []).join(" ")}</p>`;
+    }
+  } catch (err) {
+    if (state.simulationRequestId !== requestId) return;
+    setPill(els.simulationStatusPill, "模拟失败", "bad");
+    els.simulationSummary.className = "legality-card";
+    els.simulationSummary.innerHTML = `<strong>模拟异常</strong><p>${err.message || String(err)}</p>`;
   } finally {
-    els.runSimulationButton.disabled = false;
-    els.runSimulationButton.textContent = "运行模拟";
+    if (state.simulationRequestId === requestId) {
+      state.simulationRunning = false;
+      state.simulationAbortController = null;
+      state.simulationRequestId = null;
+      els.runSimulationButton.disabled = false;
+      els.runSimulationButton.textContent = "运行模拟";
+      els.cancelSimulationButton.style.display = "none";
+      els.simulationProgress.style.display = "none";
+    }
+  }
+}
+
+function cancelSimulation() {
+  if (!state.simulationRunning) return;
+  if (state.simulationAbortController) {
+    state.simulationAbortController.abort();
+  }
+  cancelActiveSimulation();
+}
+
+function setProgressWidth(percent) {
+  const bar = els.simulationProgressText.parentElement;
+  if (bar) {
+    bar.style.setProperty("--progress", `${percent}%`);
   }
 }
 
@@ -787,6 +924,7 @@ function renderSimulationSummary(analysis) {
     els.runSimulationButton.disabled = true;
     els.simulationSummary.className = "legality-card empty";
     els.simulationSummary.textContent = "牌局合法并生成候选弃牌后，可运行自家牌效抽样模拟。";
+    els.simulationMode.textContent = "";
     return;
   }
 
@@ -795,6 +933,7 @@ function renderSimulationSummary(analysis) {
     els.runSimulationButton.disabled = true;
     els.simulationSummary.className = "legality-card empty";
     els.simulationSummary.textContent = "当前暗手张数不是待弃牌状态，没有可模拟的候选弃牌。";
+    els.simulationMode.textContent = "";
     return;
   }
 
@@ -803,6 +942,7 @@ function renderSimulationSummary(analysis) {
     setPill(els.simulationStatusPill, "待运行", "neutral");
     els.simulationSummary.className = "legality-card empty";
     els.simulationSummary.textContent = "当前模拟为自家牌效抽样，不包含完整四家博弈和真实对手策略。点击运行后会为每个候选弃牌估算未来自摸胡率、平均摸数、平均番数和风险修正 EV。";
+    els.simulationMode.textContent = "";
     return;
   }
 
@@ -812,15 +952,25 @@ function renderSimulationSummary(analysis) {
     setPill(els.simulationStatusPill, "模拟失败", "bad");
     els.simulationSummary.className = "legality-card";
     els.simulationSummary.innerHTML = `<strong>模拟未产出有效结果</strong><p>${simulation.errors.join(" ") || "请检查候选弃牌与桌面录入。"}</p>`;
+    els.simulationMode.textContent = "";
     return;
   }
 
   setPill(els.simulationStatusPill, `${simulation.config.trials} 次`, "good");
+
+  const durationInfo = simulation.durationMs ? `，耗时 ${(simulation.durationMs / 1000).toFixed(1)}s` : "";
+  const cacheInfo = simulation.fromCache ? "，本次结果来自缓存" : "";
+  const candidatesCount = simulation.results?.length ?? 0;
+  const trialsPerSecond = simulation.durationMs > 0
+    ? Math.round((simulation.config.trials * candidatesCount) / (simulation.durationMs / 1000))
+    : null;
+
   els.simulationSummary.className = "legality-card";
   els.simulationSummary.innerHTML = `
     <strong>模拟推荐：打 ${best.discardLabel}</strong>
     <span>${simulation.config.trials} 次模拟，未来 ${simulation.config.maxSelfDraws} 摸内合法胡率 ${formatPercent(best.simulation.winRate)}，平均 ${best.simulation.averageDrawsToWin.toFixed(2)} 摸成胡。</span>
     <span>平均番数 ${best.simulation.averageFanOnWin.toFixed(2)}，风险修正 EV ${best.simulation.riskAdjustedValue.toFixed(3)}，排名 #${best.simulation.simulationRank}。</span>
+    ${trialsPerSecond ? `<span>性能：${trialsPerSecond} trials/s，候选 ${candidatesCount} 项${durationInfo}${cacheInfo}</span>` : ""}
     <p>${simulation.explanation} 当前模拟为自家牌效抽样，不包含完整四家博弈。</p>
   `;
 }

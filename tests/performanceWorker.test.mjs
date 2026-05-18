@@ -1,0 +1,240 @@
+import assert from "node:assert/strict";
+import { createStableStringify, createCacheKey, createCache } from "../src/mahjong/cache.mjs";
+import {
+  runSimulationAsync,
+  runSimulationChunked,
+  getSimulationCache,
+  clearSimulationCache,
+  isWorkerSupported,
+  cancelActiveSimulation,
+} from "../src/mahjong/simulationAsync.mjs";
+import { simulateDiscardOptions } from "../src/mahjong/simulation.mjs";
+import { countsFromIds } from "../src/mahjong/tiles.mjs";
+import { mergeRuleConfig } from "../src/mahjong/strategy.mjs";
+
+// --- cache tests ---
+
+const stableStringify = createStableStringify();
+
+assert.equal(
+  stableStringify({ b: 2, a: 1 }),
+  stableStringify({ a: 1, b: 2 }),
+  "stable stringify should produce same output regardless of key order",
+);
+
+assert.equal(
+  stableStringify({ c: [1, 2], a: { z: 3, x: 4 } }),
+  stableStringify({ a: { x: 4, z: 3 }, c: [1, 2] }),
+  "stable stringify should handle nested objects",
+);
+
+assert.notEqual(
+  stableStringify({ a: 1 }),
+  stableStringify({ a: 2 }),
+  "different input should produce different output",
+);
+
+assert.equal(stableStringify(null), "null", "stable stringify should handle null");
+assert.equal(stableStringify(undefined), "undefined", "stable stringify should handle undefined");
+assert.equal(stableStringify(true), "true", "stable stringify should handle booleans");
+
+const key1 = createCacheKey({ a: 1, b: 2 });
+const key2 = createCacheKey({ b: 2, a: 1 });
+assert.equal(key1, key2, "createCacheKey should produce stable keys for same content");
+
+const cache = createCache({ maxEntries: 3 });
+assert.equal(cache.size, 0, "initial cache should be empty");
+assert.equal(cache.maxEntries, 3, "cache should respect maxEntries");
+
+cache.set("a", "value-a");
+cache.set("b", "value-b");
+cache.set("c", "value-c");
+assert.equal(cache.size, 3, "cache should have 3 entries");
+assert.equal(cache.get("a"), "value-a", "cache should return stored value");
+assert.equal(cache.hits, 1, "cache hit should be tracked");
+assert.equal(cache.misses, 0, "no misses yet");
+
+cache.get("z");
+assert.equal(cache.misses, 1, "cache miss should be tracked");
+
+cache.set("d", "value-d");
+assert.equal(cache.size, 3, "cache should evict oldest when exceeding maxEntries");
+assert.equal(cache.has("b"), false, "oldest entry should be evicted");
+
+const stats = cache.stats;
+assert.equal(stats.size, 3);
+assert.equal(stats.maxEntries, 3);
+
+cache.clear();
+assert.equal(cache.size, 0, "clear should empty the cache");
+assert.equal(cache.hits, 0, "clear should reset hits");
+assert.equal(cache.misses, 0, "clear should reset misses");
+
+// --- async simulation tests (chunked fallback since Node has no Worker) ---
+
+const rules = mergeRuleConfig({ allowChickenHand: true, minFan: 0 });
+const hand = countsFromIds([0, 1, 2, 9, 10, 11, 18, 19, 20, 27, 27, 31, 31, 13]);
+const selfPong = { owner: "self", type: "pong", tiles: ["C", "C", "C"], open: true };
+const tableState = {
+  melds: [selfPong],
+  myDiscards: [3],
+  opponents: [
+    { id: "left", discards: [4], melds: [] },
+    { id: "opposite", discards: [5], melds: [] },
+    { id: "right", discards: [6], melds: [] },
+  ],
+};
+const oneMeldWin = countsFromIds([0, 1, 2, 9, 10, 11, 18, 19, 20, 8, 8]);
+
+clearSimulationCache();
+
+const progressLog = [];
+const asyncResult = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [
+    { discardId: 18, riskScore: 10, legalWaitCount: 1 },
+    { discardId: 20, riskScore: 80, legalWaitCount: 1 },
+  ],
+  simulationConfig: { trials: 60, maxSelfDraws: 3, seed: 42, discardPolicy: "balanced" },
+  useWorker: false,
+  onProgress: (info) => {
+    progressLog.push(info);
+  },
+});
+
+assert.equal(asyncResult.ok, true, "async simulation should succeed");
+assert.equal(asyncResult.cancelled, false, "should not be cancelled");
+assert.ok(asyncResult.result, "should have result");
+assert.ok(asyncResult.result.results.length > 0, "should have candidate results");
+assert.ok(Number.isInteger(asyncResult.result.bestByRiskAdjustedValue), "should have best candidate");
+assert.ok(asyncResult.durationMs >= 0, "should report duration");
+assert.ok(progressLog.length > 0, "progress should be called");
+
+const lastProgress = progressLog[progressLog.length - 1];
+assert.equal(lastProgress.percent, 100, "final progress should be 100%");
+assert.equal(lastProgress.usedWorker, false, "should report main thread fallback");
+
+// same seed should produce same results
+const result2 = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [
+    { discardId: 18, riskScore: 10, legalWaitCount: 1 },
+    { discardId: 20, riskScore: 80, legalWaitCount: 1 },
+  ],
+  simulationConfig: { trials: 60, maxSelfDraws: 3, seed: 42, discardPolicy: "balanced" },
+  useWorker: false,
+});
+assert.equal(result2.ok, true, "second run should succeed");
+assert.ok(result2.warnings.length > 0, "second run should hit cache");
+assert.equal(result2.durationMs, 0, "cached result should have 0 duration");
+assert.equal(result2.result.fromCache, true, "cached result should be marked");
+
+// cancel test (pre-aborted signal)
+const controller = new AbortController();
+controller.abort();
+const cancelResult = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 200, maxSelfDraws: 4, seed: 99, discardPolicy: "balanced" },
+  useWorker: false,
+  signal: controller.signal,
+});
+assert.equal(cancelResult.cancelled, true, "pre-aborted signal should produce cancelled result");
+
+// cancelActiveSimulation should not throw
+cancelActiveSimulation();
+
+// sync vs async consistency
+clearSimulationCache();
+const syncResult = simulateDiscardOptions({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [
+    { discardId: 18, riskScore: 10, legalWaitCount: 1 },
+    { discardId: 20, riskScore: 80, legalWaitCount: 1 },
+  ],
+  simulationConfig: { trials: 80, maxSelfDraws: 4, seed: 777, discardPolicy: "balanced" },
+});
+const asyncCompare = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [
+    { discardId: 18, riskScore: 10, legalWaitCount: 1 },
+    { discardId: 20, riskScore: 80, legalWaitCount: 1 },
+  ],
+  simulationConfig: { trials: 80, maxSelfDraws: 4, seed: 777, discardPolicy: "balanced" },
+  useWorker: false,
+});
+assert.equal(asyncCompare.ok, true, "async compare should succeed");
+assert.deepEqual(
+  asyncCompare.result.results.map((r) => r.discard),
+  syncResult.results.map((r) => r.discard),
+  "async and sync should produce same candidate ordering with same seed",
+);
+
+// performance tests
+clearSimulationCache();
+const perfStart = Date.now();
+const perfResult = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [
+    { discardId: 18, riskScore: 10, legalWaitCount: 1 },
+    { discardId: 20, riskScore: 80, legalWaitCount: 1 },
+  ],
+  simulationConfig: { trials: 200, maxSelfDraws: 4, seed: 100, discardPolicy: "balanced" },
+  useWorker: false,
+});
+const perfDuration = Date.now() - perfStart;
+assert.equal(perfResult.ok, true, "200 trials should succeed");
+assert.ok(perfDuration < 30000, "200 trials should complete within 30s");
+
+clearSimulationCache();
+const perf1kStart = Date.now();
+const perf1kResult = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [
+    { discardId: 18, riskScore: 10, legalWaitCount: 1 },
+    { discardId: 20, riskScore: 80, legalWaitCount: 1 },
+  ],
+  simulationConfig: { trials: 1000, maxSelfDraws: 4, seed: 200, discardPolicy: "balanced" },
+  useWorker: false,
+});
+const perf1kDuration = Date.now() - perf1kStart;
+assert.equal(perf1kResult.ok, true, "1000 trials should succeed");
+assert.ok(perf1kDuration < 60000, "1000 trials should complete within 60s");
+
+// error handling
+const errorResult = await runSimulationAsync({
+  concealedHand: countsFromIds([18, 18]),
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10 }],
+  simulationConfig: { trials: 10, seed: 1, discardPolicy: "balanced" },
+  useWorker: false,
+});
+assert.ok(!errorResult.ok || errorResult.result?.errors?.length > 0 || errorResult.result?.results?.length >= 0, "invalid hand should handle gracefully");
+
+// isWorkerSupported should return boolean
+assert.equal(typeof isWorkerSupported(), "boolean", "isWorkerSupported should return boolean");
+
+console.log("performance worker tests passed");

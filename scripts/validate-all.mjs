@@ -1,0 +1,102 @@
+import { execSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const root = resolve(__dirname, "..");
+
+const testFiles = [
+  "tests/mahjongEngine.test.mjs",
+  "tests/strategy.test.mjs",
+  "tests/rules.test.mjs",
+  "tests/tableDefense.test.mjs",
+  "tests/melds.test.mjs",
+  "tests/shantenMelds.test.mjs",
+  "tests/simulation.test.mjs",
+  "tests/reviewTraining.test.mjs",
+  "tests/performanceWorker.test.mjs",
+];
+
+const sourceFiles = [
+  "src/app.mjs",
+  "src/mahjong/engine.mjs",
+  "src/mahjong/strategy.mjs",
+  "src/mahjong/rules.mjs",
+  "src/mahjong/patterns.mjs",
+  "src/mahjong/scoring.mjs",
+  "src/mahjong/tiles.mjs",
+  "src/mahjong/table.mjs",
+  "src/mahjong/defense.mjs",
+  "src/mahjong/melds.mjs",
+  "src/mahjong/shanten.mjs",
+  "src/mahjong/ukeire.mjs",
+  "src/mahjong/random.mjs",
+  "src/mahjong/simulation.mjs",
+  "src/mahjong/simulationAsync.mjs",
+  "src/mahjong/simulationWorker.mjs",
+  "src/mahjong/ev.mjs",
+  "src/mahjong/review.mjs",
+  "src/mahjong/training.mjs",
+  "src/mahjong/storage.mjs",
+  "src/mahjong/cache.mjs",
+];
+
+let passed = 0;
+let failed = 0;
+let skipped = 0;
+const startTime = Date.now();
+
+function run(label, command) {
+  try {
+    execSync(command, { cwd: root, stdio: "pipe", timeout: 120000 });
+    passed += 1;
+    console.log(`  PASS  ${label}`);
+  } catch (err) {
+    failed += 1;
+    const output = err.stderr?.toString() || err.stdout?.toString() || err.message;
+    console.log(`  FAIL  ${label}`);
+    console.log(`        ${output.split("\n").slice(0, 5).join("\n        ")}`);
+  }
+}
+
+function skip(label) {
+  skipped += 1;
+  console.log(`  SKIP  ${label}`);
+}
+
+console.log("=== TingJing Validation ===\n");
+
+console.log("Tests:");
+for (const file of testFiles) {
+  if (!existsSync(resolve(root, file))) {
+    skip(`${file} (not found)`);
+  } else {
+    run(file, `node "${file}"`);
+  }
+}
+
+console.log("\nSyntax checks:");
+for (const file of sourceFiles) {
+  if (!existsSync(resolve(root, file))) {
+    skip(`${file} (not found)`);
+  } else {
+    run(`${file}`, `node --check "${file}"`);
+  }
+}
+
+console.log("\nProject files:");
+if (existsSync(resolve(root, "package.json"))) {
+  passed += 1;
+  console.log("  PASS  package.json exists");
+} else {
+  skipped += 1;
+  console.log("  SKIP  package.json (no build system)");
+}
+
+const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+console.log(`\n=== Results: ${passed} passed, ${failed} failed, ${skipped} skipped (${elapsed}s) ===`);
+
+if (failed > 0) {
+  process.exit(1);
+}
