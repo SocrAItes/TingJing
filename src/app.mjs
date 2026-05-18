@@ -234,6 +234,7 @@ function writeRules(rules) {
 
 function readSimulationConfig() {
   const forceMode = (typeof window !== "undefined" && window.__TINGJING_FORCE_SIMULATION_MODE) || "auto";
+  const cacheMode = (typeof window !== "undefined" && window.__TINGJING_SIMULATION_CACHE_MODE) || "auto";
   return {
     enabled: true,
     trials: Number(els.simulationTrials.value),
@@ -243,6 +244,7 @@ function readSimulationConfig() {
     includeRiskAdjustment: true,
     includeFanEstimate: true,
     forceExecutionMode: forceMode,
+    cacheMode: cacheMode,
   };
 }
 
@@ -641,7 +643,7 @@ async function runSimulation() {
   els.simulationProgressText.textContent = "0%";
   els.simulationProgressPercent.textContent = "";
   setPill(els.simulationStatusPill, "模拟中", "warn");
-  updateDiagnostics({ status: "running", executionMode: "", completedTrials: 0, totalTrials: 0, percent: 0, durationMs: 0, trialsPerSecond: 0, error: "", fallbackReason: "" });
+  updateDiagnostics({ status: "running", executionMode: "", completedTrials: 0, totalTrials: 0, percent: 0, durationMs: 0, trialsPerSecond: 0, error: "", fallbackReason: "", cacheHit: false, cacheMode: config.cacheMode || "auto" });
 
   const config = readSimulationConfig();
   const startTime = Date.now();
@@ -660,6 +662,7 @@ async function runSimulation() {
       simulationConfig: config,
       useWorker: true,
       forceExecutionMode: config.forceExecutionMode,
+      cacheMode: config.cacheMode,
       signal: state.simulationAbortController.signal,
       onProgress: (info) => {
         if (state.simulationRequestId !== requestId) return;
@@ -711,6 +714,8 @@ async function runSimulation() {
         durationMs,
         trialsPerSecond: tps,
         fallbackReason: result.fallbackReason || "",
+        cacheHit: result.cacheHit === true,
+        cacheMode: config.cacheMode || "auto",
       });
     } else {
       setPill(els.simulationStatusPill, "模拟失败", "bad");
@@ -764,6 +769,8 @@ function updateDiagnostics(fields) {
   if (fields.trialsPerSecond !== undefined) el.dataset.trialsPerSecond = String(fields.trialsPerSecond);
   if (fields.error !== undefined) el.dataset.error = fields.error;
   if (fields.fallbackReason !== undefined) el.dataset.fallbackReason = fields.fallbackReason;
+  if (fields.cacheHit !== undefined) el.dataset.cacheHit = String(fields.cacheHit);
+  if (fields.cacheMode !== undefined) el.dataset.cacheMode = fields.cacheMode;
 }
 
 function renderWinLegality(analysis) {

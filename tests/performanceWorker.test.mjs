@@ -379,8 +379,34 @@ const modeResult = await runSimulationAsync({
 });
 assert.equal(modeResult.executionMode, "fallback", "Node environment should use fallback mode");
 
-// --- forceExecutionMode: "fallback" ---
+// --- cache population: auto mode populates cache ---
 clearSimulationCache();
+const autoPopulate = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 1200, discardPolicy: "balanced" },
+  useWorker: true,
+});
+assert.equal(autoPopulate.executionMode, "fallback", "auto mode in Node should use fallback");
+assert.equal(autoPopulate.cacheHit, false, "first run should not be a cache hit");
+
+// --- cache hit: second auto mode run should hit cache ---
+const cacheHitMode = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 1200, discardPolicy: "balanced" },
+  useWorker: true,
+});
+assert.equal(cacheHitMode.executionMode, "cache", "cache hit should return executionMode=cache");
+assert.equal(cacheHitMode.cacheHit, true, "second run with same input should be a cache hit");
+
+// --- forceExecutionMode: "fallback" bypasses cache ---
 const forcedFallback = await runSimulationAsync({
   concealedHand: oneMeldWin,
   selfMelds: [selfPong],
@@ -393,9 +419,10 @@ const forcedFallback = await runSimulationAsync({
 });
 assert.equal(forcedFallback.executionMode, "fallback", "forceExecutionMode=fallback should produce fallback");
 assert.equal(forcedFallback.ok, true, "forced fallback should succeed");
+assert.equal(forcedFallback.cacheHit, false, "forced fallback should not report cache hit");
 
-// --- cache hit returns executionMode: "cache" (before clearing cache) ---
-const cacheHitMode = await runSimulationAsync({
+// --- forceExecutionMode: "worker" should fail in Node (no Worker) ---
+const forcedWorker = await runSimulationAsync({
   concealedHand: oneMeldWin,
   selfMelds: [selfPong],
   tableState,
@@ -403,11 +430,12 @@ const cacheHitMode = await runSimulationAsync({
   candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
   simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 1200, discardPolicy: "balanced" },
   useWorker: true,
+  forceExecutionMode: "worker",
 });
-assert.equal(cacheHitMode.executionMode, "cache", "cache hit should return executionMode=cache");
+assert.equal(forcedWorker.executionMode, "worker-unavailable", "forceExecutionMode=worker in Node should be worker-unavailable");
+assert.equal(forcedWorker.ok, false, "forced worker in Node should fail explicitly");
 
 // --- forceExecutionMode: "auto" behaves like default ---
-clearSimulationCache();
 const autoMode = await runSimulationAsync({
   concealedHand: oneMeldWin,
   selfMelds: [selfPong],

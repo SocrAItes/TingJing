@@ -84,32 +84,21 @@ export async function runSimulationAsync({
   candidates = [],
   useWorker = true,
   forceExecutionMode = "auto",
+  cacheMode = "auto",
+  workerSupported,
+  workerFactory,
   onProgress,
   signal,
 } = {}) {
   const config = normalizeSimulationConfig(simulationConfig);
   const requestId = "sim-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
-  const cacheKey = buildCacheKey({ concealedHand, selfMelds, tableState, ruleConfig, candidates, simulationConfig: config });
-  const cached = simulationCache.get(cacheKey);
-  if (cached) {
-    return {
-      ok: true,
-      usedWorker: false,
-      cancelled: false,
-      executionMode: "cache",
-      fallbackReason: null,
-      durationMs: 0,
-      result: { ...cached, fromCache: true },
-      errors: [],
-      warnings: ["本次结果来自缓存。"],
-    };
-  }
 
   if (signal?.aborted) {
     return {
       ok: false,
       usedWorker: false,
       cancelled: true,
+      cacheHit: false,
       executionMode: null,
       fallbackReason: null,
       durationMs: 0,
@@ -119,24 +108,67 @@ export async function runSimulationAsync({
     };
   }
 
-  const shouldTryWorker = (forceExecutionMode === "auto" || forceExecutionMode === "worker") && useWorker && isWorkerSupported();
+  const isForced = forceExecutionMode === "worker" || forceExecutionMode === "fallback";
+  const shouldCache = cacheMode !== "bypass" && !isForced;
+  const cacheKey = shouldCache || cacheMode === "refresh"
+    ? buildCacheKey({ concealedHand, selfMelds, tableState, ruleConfig, candidates, simulationConfig: config })
+    : null;
+
+  if (cacheMode !== "bypass" && !isForced) {
+    const cached = simulationCache.get(cacheKey);
+    if (cached) {
+      return {
+        ok: true,
+        usedWorker: false,
+        cancelled: false,
+        cacheHit: true,
+        executionMode: "cache",
+        fallbackReason: null,
+        durationMs: 0,
+        result: { ...cached, fromCache: true },
+        errors: [],
+        warnings: ["本次结果来自缓存。"],
+      };
+    }
+  }
+
+  // Check Worker availability (with injected capability)
+  const workerAvailable = typeof workerSupported === "function" ? workerSupported() : isWorkerSupported();
+
+  if (forceExecutionMode === "worker" && !workerAvailable) {
+    return {
+      ok: false,
+      usedWorker: false,
+      cancelled: false,
+      cacheHit: false,
+      executionMode: "worker-unavailable",
+      fallbackReason: null,
+      durationMs: 0,
+      result: null,
+      errors: ["forceExecutionMode=worker 但 Worker 不可用。"],
+      warnings: [],
+    };
+  }
+
+  const shouldTryWorker = (forceExecutionMode === "auto" || forceExecutionMode === "worker") && useWorker && workerAvailable;
 
   if (shouldTryWorker) {
     try {
-      const result = await runWithWorker({ concealedHand, selfMelds, tableState, ruleConfig, candidates, config, requestId, onProgress, signal });
+      const result = await runWithWorker({ concealedHand, selfMelds, tableState, ruleConfig, candidates, config, requestId, workerFactory, onProgress, signal });
       if (result.cancelled) {
-        return { ...result, executionMode: "worker", fallbackReason: null };
+        return { ...result, cacheHit: false, executionMode: "worker", fallbackReason: null };
       }
-      if (result.ok && result.result) {
+      if (result.ok && result.result && shouldCache) {
         simulationCache.set(cacheKey, result.result);
       }
-      return { ...result, executionMode: "worker", fallbackReason: null };
+      return { ...result, cacheHit: false, executionMode: "worker", fallbackReason: null };
     } catch (err) {
       if (forceExecutionMode === "worker") {
         return {
           ok: false,
           usedWorker: false,
           cancelled: false,
+          cacheHit: false,
           executionMode: "worker",
           fallbackReason: null,
           durationMs: 0,
@@ -157,10 +189,10 @@ export async function runSimulationAsync({
         onProgress,
         signal,
       });
-      if (result.ok && result.result) {
+      if (result.ok && result.result && shouldCache) {
         simulationCache.set(cacheKey, result.result);
       }
-      return { ...result, executionMode: "fallback", fallbackReason, warnings: [...(result.warnings || []), `Worker 失败: ${fallbackReason}`] };
+      return { ...result, cacheHit: false, executionMode: "fallback", fallbackReason, warnings: [...(result.warnings || []), `Worker 失败: ${fallbackReason}`] };
     }
   }
 
@@ -175,13 +207,16 @@ export async function runSimulationAsync({
     onProgress,
     signal,
   });
-  if (result.ok && result.result) {
+  if (result.ok && result.result && shouldCache) {
     simulationCache.set(cacheKey, result.result);
   }
-  return { ...result, executionMode: "fallback", fallbackReason: forceExecutionMode === "fallback" ? "forced" : null };
+  if (cacheMode === "refresh" && result.ok && result.result && cacheKey) {
+    simulationCache.set(cacheKey, result.result);
+  }
+  return { ...result, cacheHit: false, executionMode: "fallback", fallbackReason: forceExecutionMode === "fallback" ? "forced" : null };
 }
 
-function runWithWorker({ concealedHand, selfMelds, tableState, ruleConfig, candidates, config, requestId, onProgress, signal }) {
+function runWithWorker({ concealedHand, selfMelds, tableState, ruleConfig, candidates, config, requestId, workerFactory, onProgress, signal }) {
   return new Promise((resolve, reject) => {
     terminateWorker();
     let resolved = false;
@@ -189,7 +224,11 @@ function runWithWorker({ concealedHand, selfMelds, tableState, ruleConfig, candi
 
     try {
       const scriptUrl = getWorkerScriptUrl();
-      activeWorker = new Worker(scriptUrl, { type: "module" });
+      if (typeof workerFactory === "function") {
+        activeWorker = workerFactory(scriptUrl, { type: "module" });
+      } else {
+        activeWorker = new Worker(scriptUrl, { type: "module" });
+      }
       activeRequestId = requestId;
     } catch (err) {
       reject(err);
@@ -294,7 +333,7 @@ export async function runSimulationChunked({
 
       for (let batchStart = 0; batchStart < config.trials; batchStart += batchSize) {
         if (signal?.aborted) {
-          return { ok: false, usedWorker: false, cancelled: true, durationMs: Date.now() - startTime, result: null, errors: [], warnings: ["模拟已取消。"] };
+          return { ok: false, usedWorker: false, cancelled: true, cacheHit: false, durationMs: Date.now() - startTime, result: null, errors: [], warnings: ["模拟已取消。"] };
         }
 
         const batchEnd = Math.min(batchStart + batchSize, config.trials);
@@ -388,7 +427,7 @@ export async function runSimulationChunked({
       });
     }
   } catch (err) {
-    return { ok: false, usedWorker: false, cancelled: false, durationMs: Date.now() - startTime, result: null, errors: [err.message || String(err)], warnings: [] };
+    return { ok: false, usedWorker: false, cancelled: false, cacheHit: false, durationMs: Date.now() - startTime, result: null, errors: [err.message || String(err)], warnings: [] };
   }
 
   const byWinRate = [...results].sort(
@@ -405,6 +444,7 @@ export async function runSimulationChunked({
     ok: true,
     usedWorker: false,
     cancelled: false,
+    cacheHit: false,
     durationMs: Date.now() - startTime,
     result: {
       config,
