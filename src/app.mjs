@@ -139,6 +139,7 @@ const els = {
   simulationProgressText: document.querySelector("#simulation-progress-text"),
   simulationProgressPercent: document.querySelector("#simulation-progress-percent"),
   simulationMode: document.querySelector("#simulation-mode"),
+  simulationDiagnostics: document.querySelector("#simulation-diagnostics"),
   simulationSummary: document.querySelector("#simulation-summary"),
   reviewTitle: document.querySelector("#review-title"),
   reviewTags: document.querySelector("#review-tags"),
@@ -232,6 +233,7 @@ function writeRules(rules) {
 }
 
 function readSimulationConfig() {
+  const forceMode = (typeof window !== "undefined" && window.__TINGJING_FORCE_SIMULATION_MODE) || "auto";
   return {
     enabled: true,
     trials: Number(els.simulationTrials.value),
@@ -240,6 +242,7 @@ function readSimulationConfig() {
     seed: Number(els.simulationSeed.value),
     includeRiskAdjustment: true,
     includeFanEstimate: true,
+    forceExecutionMode: forceMode,
   };
 }
 
@@ -638,6 +641,7 @@ async function runSimulation() {
   els.simulationProgressText.textContent = "0%";
   els.simulationProgressPercent.textContent = "";
   setPill(els.simulationStatusPill, "模拟中", "warn");
+  updateDiagnostics({ status: "running", executionMode: "", completedTrials: 0, totalTrials: 0, percent: 0, durationMs: 0, trialsPerSecond: 0, error: "", fallbackReason: "" });
 
   const config = readSimulationConfig();
   const startTime = Date.now();
@@ -655,6 +659,7 @@ async function runSimulation() {
       })),
       simulationConfig: config,
       useWorker: true,
+      forceExecutionMode: config.forceExecutionMode,
       signal: state.simulationAbortController.signal,
       onProgress: (info) => {
         if (state.simulationRequestId !== requestId) return;
@@ -663,6 +668,12 @@ async function runSimulation() {
         els.simulationProgressPercent.textContent =
           `${info.completedTrials} / ${info.totalTrials}` +
           (info.usedWorker ? " (Worker)" : " (主线程)");
+        updateDiagnostics({
+          status: "running",
+          completedTrials: info.completedTrials,
+          totalTrials: info.totalTrials,
+          percent: info.percent,
+        });
       },
     });
 
@@ -672,6 +683,7 @@ async function runSimulation() {
       setPill(els.simulationStatusPill, "已取消", "warn");
       els.simulationSummary.className = "legality-card empty";
       els.simulationSummary.textContent = "模拟已取消。";
+      updateDiagnostics({ status: "cancelled" });
     } else if (result.ok && result.result) {
       applySimulationResult(result.result);
       renderCandidates(state.lastAnalysis);
@@ -684,18 +696,34 @@ async function runSimulation() {
       const perfInfo = result.result.durationMs
         ? `\n耗时 ${(result.result.durationMs / 1000).toFixed(1)}s`
         : "";
-      const modeInfo = result.usedWorker ? "Worker" : "主线程";
-      els.simulationMode.textContent = `执行方式：${modeInfo}${perfInfo}`;
+      const modeLabel = result.executionMode === "cache" ? "缓存" : result.executionMode === "worker" ? "Worker" : "主线程";
+      els.simulationMode.textContent = `执行方式：${modeLabel}${perfInfo}`;
+
+      const durationMs = result.result.durationMs || result.durationMs || 0;
+      const totalTrials = config.trials * (state.lastAnalysis.candidates.length || 1);
+      const tps = durationMs > 0 ? Math.round(totalTrials / (durationMs / 1000)) : 0;
+      updateDiagnostics({
+        status: "completed",
+        executionMode: result.executionMode,
+        completedTrials: totalTrials,
+        totalTrials,
+        percent: 100,
+        durationMs,
+        trialsPerSecond: tps,
+        fallbackReason: result.fallbackReason || "",
+      });
     } else {
       setPill(els.simulationStatusPill, "模拟失败", "bad");
       els.simulationSummary.className = "legality-card";
       els.simulationSummary.innerHTML = `<strong>模拟失败</strong><p>${(result.errors || []).join(" ")}</p>`;
+      updateDiagnostics({ status: "failed", error: (result.errors || []).join(" ") });
     }
   } catch (err) {
     if (state.simulationRequestId !== requestId) return;
     setPill(els.simulationStatusPill, "模拟失败", "bad");
     els.simulationSummary.className = "legality-card";
     els.simulationSummary.innerHTML = `<strong>模拟异常</strong><p>${err.message || String(err)}</p>`;
+    updateDiagnostics({ status: "failed", error: err.message || String(err) });
   } finally {
     if (state.simulationRequestId === requestId) {
       state.simulationRunning = false;
@@ -722,6 +750,20 @@ function setProgressWidth(percent) {
   if (bar) {
     bar.style.setProperty("--progress", `${percent}%`);
   }
+}
+
+function updateDiagnostics(fields) {
+  if (!els.simulationDiagnostics) return;
+  const el = els.simulationDiagnostics;
+  if (fields.status !== undefined) el.dataset.status = fields.status;
+  if (fields.executionMode !== undefined) el.dataset.executionMode = fields.executionMode;
+  if (fields.completedTrials !== undefined) el.dataset.completedTrials = String(fields.completedTrials);
+  if (fields.totalTrials !== undefined) el.dataset.totalTrials = String(fields.totalTrials);
+  if (fields.percent !== undefined) el.dataset.percent = String(fields.percent);
+  if (fields.durationMs !== undefined) el.dataset.durationMs = String(fields.durationMs);
+  if (fields.trialsPerSecond !== undefined) el.dataset.trialsPerSecond = String(fields.trialsPerSecond);
+  if (fields.error !== undefined) el.dataset.error = fields.error;
+  if (fields.fallbackReason !== undefined) el.dataset.fallbackReason = fields.fallbackReason;
 }
 
 function renderWinLegality(analysis) {

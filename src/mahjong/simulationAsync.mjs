@@ -83,6 +83,7 @@ export async function runSimulationAsync({
   simulationConfig = {},
   candidates = [],
   useWorker = true,
+  forceExecutionMode = "auto",
   onProgress,
   signal,
 } = {}) {
@@ -95,6 +96,8 @@ export async function runSimulationAsync({
       ok: true,
       usedWorker: false,
       cancelled: false,
+      executionMode: "cache",
+      fallbackReason: null,
       durationMs: 0,
       result: { ...cached, fromCache: true },
       errors: [],
@@ -107,6 +110,8 @@ export async function runSimulationAsync({
       ok: false,
       usedWorker: false,
       cancelled: true,
+      executionMode: null,
+      fallbackReason: null,
       durationMs: 0,
       result: null,
       errors: [],
@@ -114,19 +119,52 @@ export async function runSimulationAsync({
     };
   }
 
-  if (useWorker && isWorkerSupported()) {
+  const shouldTryWorker = (forceExecutionMode === "auto" || forceExecutionMode === "worker") && useWorker && isWorkerSupported();
+
+  if (shouldTryWorker) {
     try {
       const result = await runWithWorker({ concealedHand, selfMelds, tableState, ruleConfig, candidates, config, requestId, onProgress, signal });
-      if (result.cancelled) return result;
+      if (result.cancelled) {
+        return { ...result, executionMode: "worker", fallbackReason: null };
+      }
       if (result.ok && result.result) {
         simulationCache.set(cacheKey, result.result);
       }
-      return result;
-    } catch {
-      // fallback to chunked
+      return { ...result, executionMode: "worker", fallbackReason: null };
+    } catch (err) {
+      if (forceExecutionMode === "worker") {
+        return {
+          ok: false,
+          usedWorker: false,
+          cancelled: false,
+          executionMode: "worker",
+          fallbackReason: null,
+          durationMs: 0,
+          result: null,
+          errors: [err.message || String(err)],
+          warnings: [],
+        };
+      }
+      // fallback to chunked, capture reason
+      const fallbackReason = err.message || String(err);
+      const result = await runSimulationChunked({
+        concealedHand,
+        selfMelds,
+        tableState,
+        ruleConfig,
+        candidates,
+        simulationConfig: config,
+        onProgress,
+        signal,
+      });
+      if (result.ok && result.result) {
+        simulationCache.set(cacheKey, result.result);
+      }
+      return { ...result, executionMode: "fallback", fallbackReason, warnings: [...(result.warnings || []), `Worker 失败: ${fallbackReason}`] };
     }
   }
 
+  // forceExecutionMode === "fallback" or useWorker === false
   const result = await runSimulationChunked({
     concealedHand,
     selfMelds,
@@ -140,7 +178,7 @@ export async function runSimulationAsync({
   if (result.ok && result.result) {
     simulationCache.set(cacheKey, result.result);
   }
-  return result;
+  return { ...result, executionMode: "fallback", fallbackReason: forceExecutionMode === "fallback" ? "forced" : null };
 }
 
 function runWithWorker({ concealedHand, selfMelds, tableState, ruleConfig, candidates, config, requestId, onProgress, signal }) {

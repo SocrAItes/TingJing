@@ -293,10 +293,11 @@ const diffWaitResult = await runSimulationAsync({
 });
 assert.ok(!diffWaitResult.result.fromCache, "different legalWaitCount should NOT hit cache");
 
-// --- abort during active fallback (mid-candidate) ---
+// --- abort during active fallback (progress-driven) ---
 clearSimulationCache();
 const midController = new AbortController();
-const midPromise = runSimulationAsync({
+let midAbortFired = false;
+const midResult = await runSimulationAsync({
   concealedHand: oneMeldWin,
   selfMelds: [selfPong],
   tableState,
@@ -305,11 +306,16 @@ const midPromise = runSimulationAsync({
   simulationConfig: { trials: 300, maxSelfDraws: 4, seed: 800, discardPolicy: "balanced" },
   useWorker: false,
   signal: midController.signal,
+  onProgress: (info) => {
+    if (!midAbortFired && info.completedTrials > 0) {
+      midAbortFired = true;
+      midController.abort();
+    }
+  },
 });
-// Abort after a short delay so fallback is mid-execution
-setTimeout(() => midController.abort(), 10);
-const midResult = await midPromise;
-assert.equal(midResult.cancelled, true, "mid-execution abort should produce cancelled result");
+assert.equal(midAbortFired, true, "progress should have fired before abort");
+assert.equal(midResult.cancelled, true, "progress-driven abort should produce cancelled result");
+assert.equal(midResult.result, null, "cancelled result should have null result");
 
 // --- cancel doesn't write cache ---
 clearSimulationCache();
@@ -359,5 +365,59 @@ assert.equal(batchProgressLog[batchProgressLog.length - 1], 100, "last progress 
 for (let i = 1; i < batchProgressLog.length; i++) {
   assert.ok(batchProgressLog[i] >= batchProgressLog[i - 1], `progress should be non-decreasing at index ${i}`);
 }
+
+// --- executionMode in fallback (Node has no Worker) ---
+clearSimulationCache();
+const modeResult = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 1100, discardPolicy: "balanced" },
+  useWorker: true,
+});
+assert.equal(modeResult.executionMode, "fallback", "Node environment should use fallback mode");
+
+// --- forceExecutionMode: "fallback" ---
+clearSimulationCache();
+const forcedFallback = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 1200, discardPolicy: "balanced" },
+  useWorker: true,
+  forceExecutionMode: "fallback",
+});
+assert.equal(forcedFallback.executionMode, "fallback", "forceExecutionMode=fallback should produce fallback");
+assert.equal(forcedFallback.ok, true, "forced fallback should succeed");
+
+// --- cache hit returns executionMode: "cache" (before clearing cache) ---
+const cacheHitMode = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 1200, discardPolicy: "balanced" },
+  useWorker: true,
+});
+assert.equal(cacheHitMode.executionMode, "cache", "cache hit should return executionMode=cache");
+
+// --- forceExecutionMode: "auto" behaves like default ---
+clearSimulationCache();
+const autoMode = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 1300, discardPolicy: "balanced" },
+  useWorker: true,
+  forceExecutionMode: "auto",
+});
+assert.equal(autoMode.executionMode, "fallback", "auto mode in Node should still use fallback");
 
 console.log("performance worker tests passed");

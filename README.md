@@ -1,6 +1,6 @@
-# TingJing 麻将策略教练 v1.2
+# TingJing 麻将策略教练 v1.2.1
 
-当前阶段在 v1.1 复盘训练系统基础上，新增异步蒙特卡洛模拟、Web Worker 执行、模拟缓存和统一验证脚本。系统仍以无花 34 种牌、港式/广东无花基础规则 Beta 为默认口径。
+当前阶段在 v1.1 复盘训练系统基础上，新增异步蒙特卡洛模拟、Web Worker 执行、模拟缓存和统一验证脚本。v1.2.1 为稳定性修复版本。系统仍以无花 34 种牌、港式/广东无花基础规则 Beta 为默认口径。
 
 ## 主链路
 
@@ -39,8 +39,16 @@
   - AbortController 取消支持。
   - 模拟结果缓存（LRU，最多 50 条）。
   - 稳定 cache key（对象 key 顺序无关，包含 riskScore 和 legalWaitCount）。
-  - 执行方式标记（Worker / 主线程）。
+  - 执行方式标记（Worker / 主线程 / 缓存）。
   - 耗时与 trials/s 性能指标。
+  - `forceExecutionMode` 参数支持强制 Worker 或 fallback 模式。
+  - `#simulation-diagnostics` 稳定诊断字段（data-status / data-execution-mode 等）。
+  - v1.2.1 稳定性修复：
+    - 增强模拟状态诊断字段，浏览器脚本可直接读取 dataset。
+    - 浏览器验证明确覆盖 Worker / fallback / cancel 三条路径。
+    - fallback cancel 测试改为 progress 驱动，消除 setTimeout 时序脆弱性。
+    - Worker 失败时暴露 fallback reason，不再 silent fail。
+    - 取消任务不会写入缓存或覆盖新结果。
 - 复盘快照：
   - 当前场景保存。
   - 复盘历史。
