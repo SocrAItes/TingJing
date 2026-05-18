@@ -33,12 +33,12 @@
   - 规则推荐与模拟推荐对比。
   - 模拟结果接入候选弃牌表。
 - 异步模拟（v1.2 新增）：
-  - Web Worker 优先执行。
-  - 主线程分片 fallback（每候选 yield 一次）。
+  - Web Worker 优先执行，Worker URL 基于 `import.meta.url` 解析。
+  - 主线程分片 fallback（每试验批次 yield 一次，批次粒度取消和进度）。
   - 模拟进度回调。
   - AbortController 取消支持。
   - 模拟结果缓存（LRU，最多 50 条）。
-  - 稳定 cache key（对象 key 顺序无关）。
+  - 稳定 cache key（对象 key 顺序无关，包含 riskScore 和 legalWaitCount）。
   - 执行方式标记（Worker / 主线程）。
   - 耗时与 trials/s 性能指标。
 - 复盘快照：
@@ -95,7 +95,7 @@ v1.2 模拟执行方式：
 - 3000 次模拟：可运行完成。
 - 模拟期间 UI 会显示进度。
 - Worker 模式下不阻塞主线程。
-- 主线程 fallback 模式下会在每个候选后 yield 事件循环。
+- 主线程 fallback 模式下会在每个试验批次后 yield 事件循环，取消和进度可在批次粒度生效。
 
 ## 验证
 
@@ -146,7 +146,7 @@ node --check src/mahjong/cache.mjs
 浏览器验证（需要 Chrome remote debugging）：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\artifacts\browser-validate-v1.2.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.2.ps1
 ```
 
 ## 支持边界
@@ -163,6 +163,9 @@ powershell -ExecutionPolicy Bypass -File .\artifacts\browser-validate-v1.2.ps1
 - 当前不包含真钱收益计算。
 - 当前不包含线上牌局接入。
 - Web Worker 在部分 file:// 或安全策略环境下可能不可用，会自动降级为主线程分片执行。
+- Worker 脚本 URL 基于 `import.meta.url` 解析，不依赖 `document.baseURI`。
+- 主线程 fallback 以试验批次为粒度分片，取消和进度回调在批次之间生效，不阻塞主线程。
+- 缓存 key 包含候选弃牌的 discardId、riskScore 和 legalWaitCount，不同风险值不会命中同一缓存。
 - v1.2 不包含摄像头识别 / OCR。
 - v1.2 不包含云同步或账号系统。
 

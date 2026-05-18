@@ -1,5 +1,17 @@
-import { normalizeSimulationConfig, simulateCandidateDiscard, simulateDiscardOptions } from "./simulation.mjs";
+import { normalizeSimulationConfig, buildUnknownTilePool, chooseDiscardDuringSimulation } from "./simulation.mjs";
 import { createCache, createCacheKey } from "./cache.mjs";
+import { analyzeTileRisk } from "./defense.mjs";
+import { calculateExpectedValue, roundMetric } from "./ev.mjs";
+import { normalizeMelds } from "./melds.mjs";
+import { createSeededRandom, shuffleWithSeed } from "./random.mjs";
+import { analyzeWinningHand } from "./scoring.mjs";
+import { calculateStandardShanten } from "./shanten.mjs";
+import {
+  addTile,
+  cloneCounts,
+  removeTile,
+  tileLabel,
+} from "./tiles.mjs";
 
 const simulationCache = createCache({ maxEntries: 50 });
 
@@ -22,9 +34,13 @@ export function clearSimulationCache() {
 function buildCacheKey(input) {
   const { concealedHand, selfMelds, tableState, ruleConfig, candidates, simulationConfig } = input;
   const sortedCandidates = (candidates || [])
-    .map((c) => c.discardId ?? c)
-    .filter(Number.isInteger)
-    .sort((a, b) => a - b);
+    .map((c) => ({
+      discardId: c.discardId ?? c,
+      riskScore: c.riskScore ?? 0,
+      legalWaitCount: c.legalWaitCount ?? 0,
+    }))
+    .filter((c) => Number.isInteger(c.discardId))
+    .sort((a, b) => a.discardId - b.discardId);
   return createCacheKey({
     concealedHand,
     selfMelds,
@@ -197,12 +213,7 @@ function runWithWorker({ concealedHand, selfMelds, tableState, ruleConfig, candi
 }
 
 function getWorkerScriptUrl() {
-  try {
-    const baseUrl = typeof document !== "undefined" ? document.baseURI : "";
-    return new URL("./simulationWorker.mjs", baseUrl).href;
-  } catch {
-    return "./simulationWorker.mjs";
-  }
+  return new URL("./simulationWorker.mjs", import.meta.url).href;
 }
 
 export async function runSimulationChunked({
@@ -217,45 +228,126 @@ export async function runSimulationChunked({
 } = {}) {
   const config = normalizeSimulationConfig(simulationConfig);
   const startTime = Date.now();
+  const melds = normalizeMelds(selfMelds, { owner: "self" });
   const results = [];
   const errors = [];
   let completedTrials = 0;
   const totalTrialsAll = config.trials * candidates.length;
+  const batchSize = Math.max(10, Math.min(100, Math.ceil(config.trials / 20)));
 
   try {
     for (let ci = 0; ci < candidates.length; ci += 1) {
-      if (signal?.aborted) {
-        return { ok: false, usedWorker: false, cancelled: true, durationMs: Date.now() - startTime, result: null, errors: [], warnings: ["模拟已取消。"] };
-      }
-
       const candidate = candidates[ci];
-      const result = simulateCandidateDiscard({
-        concealedHand,
-        selfMelds,
-        tableState,
-        ruleConfig,
-        candidateDiscard: candidate.discardId,
-        simulationConfig: config,
-        candidateStrategyData: candidate,
+      const discardId = candidate.discardId;
+
+      const counts = cloneCounts(concealedHand);
+      const unknown = buildUnknownTilePool({ concealedHand: counts, selfMelds: melds, tableState });
+      if (unknown.errors.length) {
+        errors.push(...unknown.errors.map((e) => `${tileLabel(discardId)}: ${e}`));
+        completedTrials = config.trials * (ci + 1);
+        continue;
+      }
+
+      const afterDiscard = removeTile(counts, discardId);
+      const rng = createSeededRandom((config.seed + discardId * 2654435761) >>> 0);
+      const maxDraws = Math.min(config.maxSelfDraws, unknown.remainingWallCount ?? unknown.pool.length, unknown.pool.length);
+      const wins = [];
+      let firstDrawTenpai = 0;
+
+      for (let batchStart = 0; batchStart < config.trials; batchStart += batchSize) {
+        if (signal?.aborted) {
+          return { ok: false, usedWorker: false, cancelled: true, durationMs: Date.now() - startTime, result: null, errors: [], warnings: ["模拟已取消。"] };
+        }
+
+        const batchEnd = Math.min(batchStart + batchSize, config.trials);
+        for (let trial = batchStart; trial < batchEnd; trial += 1) {
+          const trialPool = shuffleWithSeed(unknown.pool, rng);
+          let hand = cloneCounts(afterDiscard);
+          let countedFirstDraw = false;
+
+          for (let drawIndex = 0; drawIndex < maxDraws; drawIndex += 1) {
+            const drawTile = trialPool[drawIndex];
+            hand = addTile(hand, drawTile);
+            const win = analyzeWinningHand(hand, {
+              melds,
+              winBy: "selfDraw",
+              selfDraw: true,
+            }, ruleConfig);
+
+            if (win.isWinning && win.isLegalWin) {
+              wins.push({
+                drawNumber: drawIndex + 1,
+                winType: win.winType,
+                winTypeLabel: win.winTypeLabel,
+                totalFan: win.totalFan,
+                isChickenHand: win.isChickenHand,
+                patterns: win.patterns.map((p) => p.label),
+              });
+              break;
+            }
+
+            const discard = chooseDiscardDuringSimulation({
+              concealedHand: hand,
+              selfMelds: melds,
+              tableState,
+              ruleConfig,
+              policy: config.discardPolicy,
+            });
+            if (discard.discardId === null) break;
+            hand = removeTile(hand, discard.discardId);
+
+            if (drawIndex === 0 && !countedFirstDraw) {
+              const shanten = calculateStandardShanten(hand, { fixedMeldCount: melds.length });
+              if (shanten === 0) firstDrawTenpai += 1;
+              countedFirstDraw = true;
+            }
+          }
+        }
+
+        completedTrials = config.trials * ci + batchEnd;
+        if (onProgress) {
+          onProgress({
+            completedTrials,
+            totalTrials: totalTrialsAll,
+            percent: Math.round((completedTrials / totalTrialsAll) * 100),
+            usedWorker: false,
+          });
+        }
+
+        await yieldToMainThread();
+      }
+
+      const drawNumbers = wins.map((w) => w.drawNumber).sort((a, b) => a - b);
+      const fanValues = wins.map((w) => w.totalFan);
+      const riskScore = Number(candidate.riskScore ?? analyzeTileRisk(discardId, tableState).riskScore);
+      const partialResult = {
+        discard: discardId,
+        tileId: discardId,
+        label: tileLabel(discardId),
+        trials: config.trials,
+        wins: wins.length,
+        winRate: roundMetric(wins.length / config.trials),
+        legalWinRate: roundMetric(wins.length / config.trials),
+        averageDrawsToWin: average(drawNumbers),
+        medianDrawsToWin: median(drawNumbers),
+        averageFanOnWin: average(fanValues),
+        chickenWinRate: roundMetric(wins.filter((w) => w.isChickenHand).length / config.trials),
+        highFanWinRate: roundMetric(wins.filter((w) => w.totalFan >= 3).length / config.trials),
+        tenpaiRateAfterFirstDraw: roundMetric(firstDrawTenpai / config.trials),
+        riskScore,
+        confidence: confidenceLabel(config.trials),
+        errors: [],
+        warnings: unknown.warnings,
+      };
+      const ev = calculateExpectedValue(partialResult, candidate);
+      results.push({
+        ...partialResult,
+        estimatedValue: ev.baseValue,
+        riskAdjustedValue: config.includeRiskAdjustment ? ev.riskAdjustedValue : ev.baseValue,
+        sampleNotes: [
+          `${wins.length} / ${config.trials} 次在 ${maxDraws} 摸内合法胡牌。`,
+        ],
       });
-
-      if (result.errors.length) {
-        errors.push(...result.errors);
-      } else {
-        results.push(result);
-      }
-
-      completedTrials = config.trials * (ci + 1);
-      if (onProgress) {
-        onProgress({
-          completedTrials,
-          totalTrials: totalTrialsAll,
-          percent: Math.round((completedTrials / totalTrialsAll) * 100),
-          usedWorker: false,
-        });
-      }
-
-      await yieldToMainThread();
     }
   } catch (err) {
     return { ok: false, usedWorker: false, cancelled: false, durationMs: Date.now() - startTime, result: null, errors: [err.message || String(err)], warnings: [] };
@@ -288,6 +380,21 @@ export async function runSimulationChunked({
     errors: [],
     warnings: [],
   };
+}
+
+function average(values) {
+  if (!values.length) return 0;
+  return roundMetric(values.reduce((s, v) => s + v, 0) / values.length, 2);
+}
+function median(values) {
+  if (!values.length) return 0;
+  const m = Math.floor(values.length / 2);
+  return values.length % 2 ? values[m] : roundMetric((values[m - 1] + values[m]) / 2, 2);
+}
+function confidenceLabel(trials) {
+  if (trials >= 1000) return "medium";
+  if (trials >= 300) return "low";
+  return "very-low";
 }
 
 function yieldToMainThread() {

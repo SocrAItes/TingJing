@@ -237,4 +237,127 @@ assert.ok(!errorResult.ok || errorResult.result?.errors?.length > 0 || errorResu
 // isWorkerSupported should return boolean
 assert.equal(typeof isWorkerSupported(), "boolean", "isWorkerSupported should return boolean");
 
+// --- cache key differentiation by riskScore ---
+clearSimulationCache();
+await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [
+    { discardId: 18, riskScore: 10, legalWaitCount: 1 },
+    { discardId: 20, riskScore: 80, legalWaitCount: 1 },
+  ],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 500, discardPolicy: "balanced" },
+  useWorker: false,
+});
+// Same candidates but different riskScore - should NOT hit cache
+const diffRiskResult = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [
+    { discardId: 18, riskScore: 99, legalWaitCount: 1 },
+    { discardId: 20, riskScore: 5, legalWaitCount: 1 },
+  ],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 500, discardPolicy: "balanced" },
+  useWorker: false,
+});
+assert.equal(diffRiskResult.ok, true, "different riskScore should still succeed");
+assert.ok(!diffRiskResult.result.fromCache, "different riskScore should NOT hit cache");
+
+// cache key differentiation by legalWaitCount
+clearSimulationCache();
+await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [
+    { discardId: 18, riskScore: 10, legalWaitCount: 1 },
+  ],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 600, discardPolicy: "balanced" },
+  useWorker: false,
+});
+const diffWaitResult = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [
+    { discardId: 18, riskScore: 10, legalWaitCount: 5 },
+  ],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 600, discardPolicy: "balanced" },
+  useWorker: false,
+});
+assert.ok(!diffWaitResult.result.fromCache, "different legalWaitCount should NOT hit cache");
+
+// --- abort during active fallback (mid-candidate) ---
+clearSimulationCache();
+const midController = new AbortController();
+const midPromise = runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 300, maxSelfDraws: 4, seed: 800, discardPolicy: "balanced" },
+  useWorker: false,
+  signal: midController.signal,
+});
+// Abort after a short delay so fallback is mid-execution
+setTimeout(() => midController.abort(), 10);
+const midResult = await midPromise;
+assert.equal(midResult.cancelled, true, "mid-execution abort should produce cancelled result");
+
+// --- cancel doesn't write cache ---
+clearSimulationCache();
+const cancelController = new AbortController();
+cancelController.abort();
+await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 900, discardPolicy: "balanced" },
+  useWorker: false,
+  signal: cancelController.signal,
+});
+// Next run with same config should NOT hit cache (cancelled run shouldn't cache)
+const afterCancelRun = await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 40, maxSelfDraws: 3, seed: 900, discardPolicy: "balanced" },
+  useWorker: false,
+});
+assert.equal(afterCancelRun.ok, true, "run after cancel should succeed");
+assert.ok(!afterCancelRun.result.fromCache, "cancelled run should not have written cache");
+
+// --- progress fires multiple times (batch-level chunking) ---
+clearSimulationCache();
+const batchProgressLog = [];
+await runSimulationAsync({
+  concealedHand: oneMeldWin,
+  selfMelds: [selfPong],
+  tableState,
+  ruleConfig: rules,
+  candidates: [{ discardId: 18, riskScore: 10, legalWaitCount: 1 }],
+  simulationConfig: { trials: 200, maxSelfDraws: 4, seed: 1000, discardPolicy: "balanced" },
+  useWorker: false,
+  onProgress: (info) => {
+    batchProgressLog.push(info.percent);
+  },
+});
+assert.ok(batchProgressLog.length >= 2, `progress should fire multiple times (got ${batchProgressLog.length})`);
+assert.equal(batchProgressLog[batchProgressLog.length - 1], 100, "last progress should be 100%");
+// Progress values should be monotonically non-decreasing
+for (let i = 1; i < batchProgressLog.length; i++) {
+  assert.ok(batchProgressLog[i] >= batchProgressLog[i - 1], `progress should be non-decreasing at index ${i}`);
+}
+
 console.log("performance worker tests passed");
