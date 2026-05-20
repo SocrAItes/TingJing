@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>听境 TingJing | 性能优化 v1.2.1</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">港式/广东无花基础规则 Beta</p>
+          <h1>听境 TingJing v1.2.1</h1>
+        </div>
+        <div class="summary-strip" aria-label="当前牌局摘要">
+          <div>
+            <span>暗手</span>
+            <strong id="hand-count">0</strong>
+          </div>
+          <div>
+            <span>向听</span>
+            <strong id="shanten-value">-</strong>
+          </div>
+          <div>
+            <span>实际进张</span>
+            <strong id="effective-count">-</strong>
+          </div>
+        </div>
+      </header>
+
+      <section class="layout">
+        <section class="input-panel" aria-label="牌局输入">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">副露明牌与防守联动</p>
+              <h2>牌局输入</h2>
+            </div>
+            <span id="validity-pill" class="pill neutral">等待录入</span>
+          </div>
+
+          <label class="select-row target-row">
+            <span>点击牌加入</span>
+            <select id="input-target">
+              <option value="hand">我的暗手</option>
+              <option value="meldDraft">副露暂存</option>
+              <option value="myDiscards">我的弃牌</option>
+              <option value="leftDiscards">上家弃牌</option>
+              <option value="oppositeDiscards">对家弃牌</option>
+              <option value="rightDiscards">下家弃牌</option>
+            </select>
+          </label>
+
+          <div id="tile-palette" class="tile-palette"></div>
+
+          <div class="action-row">
+            <button id="calculate-button" class="primary-action" type="button">计算策略建议</button>
+            <button id="clear-button" type="button">清空暗手</button>
+          </div>
+
+          <div class="hand-area">
+            <div class="panel-head compact">
+              <h2>当前暗手</h2>
+              <span class="hint">点击暗手可移除</span>
+            </div>
+            <div id="hand-rack" class="hand-rack empty">请选择暗手牌</div>
+          </div>
+
+          <section class="table-panel" aria-label="牌桌状态">
+            <div class="panel-head compact">
+              <h2>牌桌状态</h2>
+              <button id="clear-table-button" class="text-action" type="button">清空桌面</button>
+            </div>
+            <div id="table-errors" class="table-errors empty">桌面录入会参与剩余进张、防守风险与对手倾向计算。</div>
+
+            <div class="door-row">
+              <span id="concealed-state-pill" class="pill neutral">门清待判断</span>
+              <span class="hint">暗杠不破坏门清；吃、碰、明杠、加杠会开门。</span>
+            </div>
+
+            <div class="meld-builder" aria-label="副露录入">
+              <div class="meld-controls">
+                <label class="select-row">
+                  <span>归属</span>
+                  <select id="meld-owner">
+                    <option value="self">我</option>
+                    <option value="left">上家</option>
+                    <option value="opposite">对家</option>
+                    <option value="right">下家</option>
+                  </select>
+                </label>
+                <label class="select-row">
+                  <span>类型</span>
+                  <select id="meld-type">
+                    <option value="chow">吃</option>
+                    <option value="pong">碰</option>
+                    <option value="kong">杠</option>
+                  </select>
+                </label>
+                <label class="select-row">
+                  <span>杠型</span>
+                  <select id="kong-type">
+                    <option value="melded">明杠</option>
+                    <option value="concealed">暗杠</option>
+                    <option value="added">加杠</option>
+                  </select>
+                </label>
+              </div>
+              <div class="meld-draft-line">
+                <div id="meld-draft-rack" class="mini-rack empty">切到“副露暂存”后点击 3 或 4 张牌</div>
+                <button id="add-meld-button" class="text-action" type="button">添加副露</button>
+                <button id="clear-meld-draft-button" class="text-action" type="button">清空暂存</button>
+              </div>
+            </div>
+
+            <div class="table-zones">
+              <section class="table-zone">
+                <h3>我的弃牌</h3>
+                <div id="my-discard-rack" class="mini-rack empty">暂无</div>
+              </section>
+              <section class="table-zone">
+                <h3>上家弃牌</h3>
+                <div id="left-discard-rack" class="mini-rack empty">暂无</div>
+              </section>
+              <section class="table-zone">
+                <h3>对家弃牌</h3>
+                <div id="opposite-discard-rack" class="mini-rack empty">暂无</div>
+              </section>
+              <section class="table-zone">
+                <h3>下家弃牌</h3>
+                <div id="right-discard-rack" class="mini-rack empty">暂无</div>
+              </section>
+            </div>
+
+            <div class="meld-zones">
+              <section class="meld-zone">
+                <h3>我的副露</h3>
+                <div id="self-meld-rack" class="meld-rack empty">暂无</div>
+              </section>
+              <section class="meld-zone">
+                <h3>上家明牌</h3>
+                <div id="left-meld-rack" class="meld-rack empty">暂无</div>
+              </section>
+              <section class="meld-zone">
+                <h3>对家明牌</h3>
+                <div id="opposite-meld-rack" class="meld-rack empty">暂无</div>
+              </section>
+              <section class="meld-zone">
+                <h3>下家明牌</h3>
+                <div id="right-meld-rack" class="meld-rack empty">暂无</div>
+              </section>
+            </div>
+          </section>
+
+          <section class="rules-panel" aria-label="规则配置">
+            <div class="panel-head compact">
+              <h2>基础规则</h2>
+              <span class="pill neutral">flowers=false</span>
+            </div>
+            <div class="rules-grid">
+              <label class="toggle-row">
+                <input id="allow-chicken" type="checkbox" checked />
+                <span>允许鸡糊</span>
+              </label>
+              <label class="toggle-row">
+                <input id="allow-seven-pairs" type="checkbox" checked />
+                <span>允许七对</span>
+              </label>
+              <label class="toggle-row">
+                <input id="allow-thirteen" type="checkbox" checked />
+                <span>允许十三幺</span>
+              </label>
+              <label class="toggle-row">
+                <input id="quad-as-pairs" type="checkbox" checked />
+                <span>四张算两对</span>
+              </label>
+              <label class="toggle-row">
+                <input id="concealed-adds-fan" type="checkbox" />
+                <span>门清加番</span>
+              </label>
+              <label class="select-row">
+                <span>最低番数</span>
+                <select id="min-fan">
+                  <option value="0">0 Fan</option>
+                  <option value="1">1 Fan</option>
+                  <option value="3">3 Fan</option>
+                </select>
+              </label>
+            </div>
+          </section>
+        </section>
+
+        <section class="result-panel" aria-label="策略结果">
+          <article class="recommend-card">
+            <p class="eyebrow">平衡路线推荐</p>
+            <h2 id="recommend-title">录入暗手后点击计算</h2>
+            <p id="recommend-copy">无副露按 13/14 张暗手计算；有副露时会按副露组数校验暗手数量，并联动门清、番型、可见牌和风险。</p>
+          </article>
+
+          <section class="result-section">
+            <div class="panel-head compact">
+              <h2>牌效状态</h2>
+              <span id="efficiency-status-pill" class="pill neutral">未计算</span>
+            </div>
+            <div id="efficiency-detail" class="legality-card empty">点击计算后显示副露数量、当前暗手张数、阶段、标准向听与精确牌效状态。</div>
+          </section>
+
+          <section class="result-section">
+            <div class="panel-head compact">
+              <h2>胡牌合法性</h2>
+              <span id="win-status-pill" class="pill neutral">未计算</span>
+            </div>
+            <div id="win-legality" class="legality-card empty">点击计算后显示暗手张数、副露组数、门清状态、胡牌类型、番型和规则原因。</div>
+          </section>
+
+          <section class="result-section">
+            <div class="panel-head compact">
+              <h2>四路线策略</h2>
+              <span id="route-total" class="pill neutral">0 条</span>
+            </div>
+            <div id="route-grid" class="route-grid">
+              <article class="route-card empty">鸡糊快攻路线等待计算</article>
+              <article class="route-card empty">平衡胡牌路线等待计算</article>
+              <article class="route-card empty">做大牌路线等待计算</article>
+              <article class="route-card empty">防守优先路线等待计算</article>
+            </div>
+          </section>
+
+          <section class="result-section">
+            <div class="panel-head compact">
+              <h2>对手倾向</h2>
+              <span id="intent-total" class="pill neutral">0 项</span>
+            </div>
+            <div id="opponent-intents" class="intent-grid empty">录入对手弃牌或副露后显示基础倾向。</div>
+          </section>
+
+          <section class="result-section">
+            <div class="panel-head compact">
+              <h2>番型与进张</h2>
+              <span id="draw-total" class="pill neutral">0 张</span>
+            </div>
+            <div id="fan-summary" class="fan-summary empty">点击计算后显示当前番型或潜力。</div>
+            <div id="effective-draws" class="tile-list empty">点击计算后显示扣除全局可见牌后的进张。</div>
+          </section>
+
+          <section class="result-section">
+            <div class="panel-head compact">
+              <h2>听牌详情</h2>
+              <span id="wait-status-pill" class="pill neutral">0 口</span>
+            </div>
+            <div id="wait-detail" class="wait-detail empty">听牌或候选弃牌进入听牌后，显示每张胡牌是否合法。</div>
+          </section>
+
+          <section class="result-section" aria-label="蒙特卡洛模拟">
+            <div class="panel-head compact">
+              <h2>蒙特卡洛模拟</h2>
+              <span id="simulation-status-pill" class="pill neutral">未运行</span>
+            </div>
+            <div class="simulation-controls">
+              <label class="select-row">
+                <span>模拟次数</span>
+                <select id="simulation-trials">
+                  <option value="200">快速 200</option>
+                  <option value="1000" selected>标准 1000</option>
+                  <option value="3000">深入 3000</option>
+                </select>
+              </label>
+              <label class="select-row">
+                <span>未来自摸</span>
+                <select id="simulation-draws">
+                  <option value="2">2 摸</option>
+                  <option value="4">4 摸</option>
+                  <option value="6" selected>6 摸</option>
+                </select>
+              </label>
+              <label class="select-row">
+                <span>模拟策略</span>
+                <select id="simulation-policy">
+                  <option value="quickWin">鸡糊快攻</option>
+                  <option value="balanced" selected>平衡胡牌</option>
+                  <option value="bigHand">做大牌</option>
+                  <option value="defense">防守优先</option>
+                </select>
+              </label>
+              <label class="select-row">
+                <span>随机种子</span>
+                <input id="simulation-seed" type="number" value="20260517" />
+              </label>
+              <button id="run-simulation-button" class="primary-action simulation-action" type="button">运行模拟</button>
+              <button id="cancel-simulation-button" class="simulation-action cancel-action" type="button" style="display:none">取消</button>
+            </div>
+            <div id="simulation-progress" class="simulation-progress" style="display:none">
+              <div class="progress-bar"><div class="progress-fill"></div></div>
+              <span id="simulation-progress-text" class="progress-text">0%</span>
+              <span id="simulation-progress-percent" class="progress-detail"></span>
+            </div>
+            <div id="simulation-diagnostics" data-status="idle" data-execution-mode="" data-completed-trials="0" data-total-trials="0" data-percent="0" data-duration-ms="0" data-trials-per-second="0" data-error="" data-fallback-reason="" data-cache-hit="" data-cache-mode="" data-request-id="" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)" aria-live="polite"></div>
+            <div id="simulation-mode" class="simulation-mode"></div>
+            <div id="simulation-summary" class="legality-card empty">当前模拟为自家牌效抽样，不包含完整四家博弈和真实对手策略。先计算候选弃牌，再运行模拟。</div>
+          </section>
+
+          <section class="result-section" aria-label="复盘保存">
+            <div class="panel-head compact">
+              <h2>复盘保存</h2>
+              <span id="review-save-status" class="pill neutral">未保存</span>
+            </div>
+            <div class="review-form">
+              <label class="select-row">
+                <span>标题</span>
+                <input id="review-title" type="text" placeholder="一向听平衡选择" />
+              </label>
+              <label class="select-row">
+                <span>标签</span>
+                <input id="review-tags" type="text" placeholder="一向听, 防守" />
+              </label>
+              <label class="review-note-row">
+                <span>备注</span>
+                <textarea id="review-note" rows="3" placeholder="记录当时局势或你的判断"></textarea>
+              </label>
+              <button id="save-review-button" class="primary-action simulation-action" type="button">保存当前场景</button>
+            </div>
+
+            <div class="review-form decision-form">
+              <label class="select-row">
+                <span>实际弃牌</span>
+                <select id="user-discard-select">
+                  <option value="">等待候选弃牌</option>
+                </select>
+              </label>
+              <label class="select-row">
+                <span>当时路线</span>
+                <select id="user-mode-select">
+                  <option value="quickWin">鸡糊快攻</option>
+                  <option value="balanced" selected>平衡胡牌</option>
+                  <option value="bigHand">做大牌</option>
+                  <option value="defense">防守优先</option>
+                </select>
+              </label>
+              <label class="review-note-row">
+                <span>我的理由</span>
+                <textarea id="user-reason" rows="3" placeholder="例如：想先抢听，觉得这张较安全"></textarea>
+              </label>
+              <button id="generate-review-button" class="text-action" type="button">生成复盘</button>
+            </div>
+            <div id="review-result" class="legality-card empty">选择实际弃牌并生成复盘后，这里会显示评分、差异、风险提醒和错过机会。</div>
+          </section>
+
+          <section class="result-section" aria-label="复盘历史">
+            <div class="panel-head compact">
+              <h2>复盘历史</h2>
+              <span class="pill neutral">本地保存</span>
+            </div>
+            <div id="review-list" class="history-list empty">还没有复盘。保存当前场景后会出现在这里。</div>
+          </section>
+
+          <section class="result-section" aria-label="训练题库">
+            <div class="panel-head compact">
+              <h2>训练题库</h2>
+              <span class="pill neutral">复盘生成</span>
+            </div>
+            <div id="training-list" class="history-list empty">还没有训练题。可以从复盘历史生成。</div>
+            <div id="training-panel" class="training-panel empty">从训练题库选择一道题后开始练习。</div>
+            <div class="review-form training-answer-row">
+              <label class="select-row">
+                <span>我的答案</span>
+                <select id="training-answer-select">
+                  <option value="">暂无题目</option>
+                </select>
+              </label>
+              <button id="submit-training-answer" class="text-action" type="button">提交答案</button>
+            </div>
+            <div id="training-result" class="legality-card empty">提交答案后显示解析。</div>
+          </section>
+
+          <section class="result-section" aria-label="数据导入导出">
+            <div class="panel-head compact">
+              <h2>数据导入 / 导出</h2>
+              <span id="data-io-status" class="pill neutral">未操作</span>
+            </div>
+            <div class="review-form io-actions">
+              <button id="export-data-button" class="text-action" type="button">导出复盘和训练题</button>
+              <button id="import-data-button" class="text-action" type="button">导入 JSON</button>
+            </div>
+            <textarea id="review-json-text" class="json-box" rows="7" placeholder="导出的 JSON 会显示在这里，也可以粘贴 JSON 后导入。"></textarea>
+          </section>
+
+          <section class="result-section">
+            <div class="panel-head compact">
+              <h2>候选弃牌评分</h2>
+              <span id="candidate-total" class="pill neutral">0 项</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>弃牌</th>
+                    <th>四路线评分</th>
+                    <th>危险度</th>
+                    <th>风险来源</th>
+                    <th>合法听口</th>
+                    <th>模拟 EV</th>
+                    <th>规则/副露牌效</th>
+                    <th>解释</th>
+                  </tr>
+                </thead>
+                <tbody id="candidate-body">
+                  <tr>
+                    <td colspan="8" class="empty-cell">暂无候选</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+      </section>
+    </main>
+
+    <script type="module" src="src/app.mjs"></script>
+  </body>
+</html>

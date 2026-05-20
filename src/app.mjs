@@ -1,0 +1,1475 @@
+import { formatShanten, validateHand } from "./mahjong/engine.mjs";
+import {
+  compareUserDecision,
+  createReviewSnapshot,
+} from "./mahjong/review.mjs";
+import {
+  createTrainingQuestionFromSnapshot,
+  gradeTrainingAnswer,
+} from "./mahjong/training.mjs";
+import {
+  deleteReviewSnapshot,
+  deleteTrainingQuestion,
+  exportReviewData,
+  importReviewData,
+  loadReviewSnapshots,
+  loadTrainingQuestions,
+  saveReviewSnapshot,
+  saveTrainingQuestion,
+} from "./mahjong/storage.mjs";
+import {
+  DEFAULT_RULE_CONFIG,
+  STRATEGY_LABELS,
+  STRATEGY_MODES,
+  analyzeStrategy,
+  mergeRuleConfig,
+} from "./mahjong/strategy.mjs";
+import {
+  createEmptyTableState,
+  validateTableState,
+} from "./mahjong/table.mjs";
+import {
+  formatMeld,
+  getReadyConcealedTileCount,
+  getWinningConcealedTileCount,
+  isConcealedHand,
+  validateMeld,
+} from "./mahjong/melds.mjs";
+import {
+  TILE_TYPES,
+  addTile,
+  countTiles,
+  createEmptyCounts,
+  expandCounts,
+  removeTile,
+  tileIdFromShort,
+  tileShort,
+} from "./mahjong/tiles.mjs";
+import {
+  runSimulationAsync,
+  cancelActiveSimulation,
+  isWorkerSupported,
+  clearSimulationCache,
+  getSimulationCache,
+} from "./mahjong/simulationAsync.mjs";
+import { simulateDiscardOptions } from "./mahjong/simulation.mjs";
+
+const TABLE_TARGETS = {
+  myDiscards: { label: "我的弃牌", rack: "myDiscardRack" },
+  leftDiscards: { label: "上家弃牌", rack: "leftDiscardRack", opponentId: "left" },
+  oppositeDiscards: { label: "对家弃牌", rack: "oppositeDiscardRack", opponentId: "opposite" },
+  rightDiscards: { label: "下家弃牌", rack: "rightDiscardRack", opponentId: "right" },
+};
+
+const OWNER_LABELS = {
+  self: "我",
+  left: "上家",
+  opposite: "对家",
+  right: "下家",
+};
+
+const state = {
+  handCounts: createEmptyCounts(),
+  tableState: createEmptyTableState(),
+  rules: mergeRuleConfig(DEFAULT_RULE_CONFIG),
+  inputTarget: "hand",
+  meldDraft: [],
+  lastAnalysis: null,
+  reviews: [],
+  trainingQuestions: [],
+  activeQuestion: null,
+  lastComparison: null,
+  simulationRunning: false,
+  simulationAbortController: null,
+  simulationRequestId: null,
+};
+
+const els = {
+  palette: document.querySelector("#tile-palette"),
+  inputTarget: document.querySelector("#input-target"),
+  handRack: document.querySelector("#hand-rack"),
+  handCount: document.querySelector("#hand-count"),
+  shantenValue: document.querySelector("#shanten-value"),
+  effectiveCount: document.querySelector("#effective-count"),
+  validityPill: document.querySelector("#validity-pill"),
+  calculateButton: document.querySelector("#calculate-button"),
+  clearButton: document.querySelector("#clear-button"),
+  clearTableButton: document.querySelector("#clear-table-button"),
+  tableErrors: document.querySelector("#table-errors"),
+  concealedStatePill: document.querySelector("#concealed-state-pill"),
+  meldOwner: document.querySelector("#meld-owner"),
+  meldType: document.querySelector("#meld-type"),
+  kongType: document.querySelector("#kong-type"),
+  meldDraftRack: document.querySelector("#meld-draft-rack"),
+  addMeldButton: document.querySelector("#add-meld-button"),
+  clearMeldDraftButton: document.querySelector("#clear-meld-draft-button"),
+  selfMeldRack: document.querySelector("#self-meld-rack"),
+  leftMeldRack: document.querySelector("#left-meld-rack"),
+  oppositeMeldRack: document.querySelector("#opposite-meld-rack"),
+  rightMeldRack: document.querySelector("#right-meld-rack"),
+  myDiscardRack: document.querySelector("#my-discard-rack"),
+  leftDiscardRack: document.querySelector("#left-discard-rack"),
+  oppositeDiscardRack: document.querySelector("#opposite-discard-rack"),
+  rightDiscardRack: document.querySelector("#right-discard-rack"),
+  recommendTitle: document.querySelector("#recommend-title"),
+  recommendCopy: document.querySelector("#recommend-copy"),
+  routeTotal: document.querySelector("#route-total"),
+  routeGrid: document.querySelector("#route-grid"),
+  efficiencyStatusPill: document.querySelector("#efficiency-status-pill"),
+  efficiencyDetail: document.querySelector("#efficiency-detail"),
+  intentTotal: document.querySelector("#intent-total"),
+  opponentIntents: document.querySelector("#opponent-intents"),
+  winStatusPill: document.querySelector("#win-status-pill"),
+  winLegality: document.querySelector("#win-legality"),
+  fanSummary: document.querySelector("#fan-summary"),
+  waitStatusPill: document.querySelector("#wait-status-pill"),
+  waitDetail: document.querySelector("#wait-detail"),
+  drawTotal: document.querySelector("#draw-total"),
+  effectiveDraws: document.querySelector("#effective-draws"),
+  candidateTotal: document.querySelector("#candidate-total"),
+  candidateBody: document.querySelector("#candidate-body"),
+  simulationStatusPill: document.querySelector("#simulation-status-pill"),
+  simulationTrials: document.querySelector("#simulation-trials"),
+  simulationDraws: document.querySelector("#simulation-draws"),
+  simulationPolicy: document.querySelector("#simulation-policy"),
+  simulationSeed: document.querySelector("#simulation-seed"),
+  runSimulationButton: document.querySelector("#run-simulation-button"),
+  cancelSimulationButton: document.querySelector("#cancel-simulation-button"),
+  simulationProgress: document.querySelector("#simulation-progress"),
+  simulationProgressText: document.querySelector("#simulation-progress-text"),
+  simulationProgressPercent: document.querySelector("#simulation-progress-percent"),
+  simulationMode: document.querySelector("#simulation-mode"),
+  simulationDiagnostics: document.querySelector("#simulation-diagnostics"),
+  simulationSummary: document.querySelector("#simulation-summary"),
+  reviewTitle: document.querySelector("#review-title"),
+  reviewTags: document.querySelector("#review-tags"),
+  reviewNote: document.querySelector("#review-note"),
+  saveReviewButton: document.querySelector("#save-review-button"),
+  reviewSaveStatus: document.querySelector("#review-save-status"),
+  userDiscardSelect: document.querySelector("#user-discard-select"),
+  userModeSelect: document.querySelector("#user-mode-select"),
+  userReason: document.querySelector("#user-reason"),
+  generateReviewButton: document.querySelector("#generate-review-button"),
+  reviewResult: document.querySelector("#review-result"),
+  reviewList: document.querySelector("#review-list"),
+  trainingList: document.querySelector("#training-list"),
+  trainingPanel: document.querySelector("#training-panel"),
+  trainingAnswerSelect: document.querySelector("#training-answer-select"),
+  submitTrainingAnswer: document.querySelector("#submit-training-answer"),
+  trainingResult: document.querySelector("#training-result"),
+  exportDataButton: document.querySelector("#export-data-button"),
+  importDataButton: document.querySelector("#import-data-button"),
+  reviewJsonText: document.querySelector("#review-json-text"),
+  dataIoStatus: document.querySelector("#data-io-status"),
+  allowChicken: document.querySelector("#allow-chicken"),
+  allowSevenPairs: document.querySelector("#allow-seven-pairs"),
+  allowThirteen: document.querySelector("#allow-thirteen"),
+  quadAsPairs: document.querySelector("#quad-as-pairs"),
+  concealedAddsFan: document.querySelector("#concealed-adds-fan"),
+  minFan: document.querySelector("#min-fan"),
+};
+
+function init() {
+  state.reviews = loadReviewSnapshots();
+  state.trainingQuestions = loadTrainingQuestions();
+  renderPalette();
+  renderHand();
+  renderTableState();
+  renderMeldDraft();
+  renderEmptyResult();
+  renderReviewTraining();
+
+  els.inputTarget.addEventListener("change", () => {
+    state.inputTarget = els.inputTarget.value;
+    renderPalette();
+  });
+  els.meldType.addEventListener("change", () => {
+    els.kongType.disabled = els.meldType.value !== "kong";
+  });
+  els.calculateButton.addEventListener("click", () => calculate());
+  els.runSimulationButton.addEventListener("click", runSimulation);
+  els.cancelSimulationButton.addEventListener("click", cancelSimulation);
+  els.saveReviewButton.addEventListener("click", saveCurrentReview);
+  els.generateReviewButton.addEventListener("click", generateDecisionReview);
+  els.submitTrainingAnswer.addEventListener("click", submitTrainingAnswer);
+  els.exportDataButton.addEventListener("click", exportReviewTrainingData);
+  els.importDataButton.addEventListener("click", importReviewTrainingData);
+  els.clearButton.addEventListener("click", clearHand);
+  els.clearTableButton.addEventListener("click", clearTable);
+  els.addMeldButton.addEventListener("click", addDraftMeld);
+  els.clearMeldDraftButton.addEventListener("click", () => {
+    state.meldDraft = [];
+    renderMeldDraft();
+  });
+
+  [els.allowChicken, els.allowSevenPairs, els.allowThirteen, els.quadAsPairs, els.concealedAddsFan, els.minFan].forEach((control) => {
+    control.addEventListener("change", () => {
+      state.rules = readRules();
+      if (state.lastAnalysis) calculate();
+    });
+  });
+}
+
+function readRules() {
+  return mergeRuleConfig({
+    allowChickenHand: els.allowChicken.checked,
+    allowSevenPairs: els.allowSevenPairs.checked,
+    allowThirteenOrphans: els.allowThirteen.checked,
+    sevenPairsAllowsQuadAsTwoPairs: els.quadAsPairs.checked,
+    concealedAddsFan: els.concealedAddsFan.checked,
+    minFan: Number(els.minFan.value),
+  });
+}
+
+function writeRules(rules) {
+  const next = mergeRuleConfig(rules);
+  els.allowChicken.checked = next.allowChickenHand;
+  els.allowSevenPairs.checked = next.allowSevenPairs;
+  els.allowThirteen.checked = next.allowThirteenOrphans;
+  els.quadAsPairs.checked = next.sevenPairsAllowsQuadAsTwoPairs;
+  els.concealedAddsFan.checked = next.concealedAddsFan;
+  els.minFan.value = String(next.minFan);
+  state.rules = next;
+}
+
+function readSimulationConfig() {
+  const forceMode = (typeof window !== "undefined" && window.__TINGJING_FORCE_SIMULATION_MODE) || "auto";
+  const cacheMode = (typeof window !== "undefined" && window.__TINGJING_SIMULATION_CACHE_MODE) || "auto";
+  return {
+    enabled: true,
+    trials: Number(els.simulationTrials.value),
+    maxSelfDraws: Number(els.simulationDraws.value),
+    discardPolicy: els.simulationPolicy.value,
+    seed: Number(els.simulationSeed.value),
+    includeRiskAdjustment: true,
+    includeFanEstimate: true,
+    forceExecutionMode: forceMode,
+    cacheMode: cacheMode,
+  };
+}
+
+function getSelfMelds() {
+  return state.tableState.melds ?? [];
+}
+
+function getMaxHandTiles() {
+  return getWinningConcealedTileCount(getSelfMelds());
+}
+
+function getReadyHandTiles() {
+  return getReadyConcealedTileCount(getSelfMelds());
+}
+
+function clearHand() {
+  state.handCounts = createEmptyCounts();
+  state.lastAnalysis = null;
+  state.lastComparison = null;
+  renderAllInputs();
+  renderEmptyResult();
+}
+
+function clearTable() {
+  state.tableState = createEmptyTableState();
+  state.meldDraft = [];
+  state.lastAnalysis = null;
+  state.lastComparison = null;
+  renderAllInputs();
+  renderEmptyResult();
+}
+
+function renderAllInputs() {
+  renderPalette();
+  renderHand();
+  renderTableState();
+  renderMeldDraft();
+}
+
+function renderPalette() {
+  const groups = [
+    ["万", TILE_TYPES.filter((tile) => tile.suit === "wan")],
+    ["筒", TILE_TYPES.filter((tile) => tile.suit === "tong")],
+    ["索", TILE_TYPES.filter((tile) => tile.suit === "suo")],
+    ["风", TILE_TYPES.filter((tile) => tile.suit === "wind")],
+    ["箭", TILE_TYPES.filter((tile) => tile.suit === "dragon")],
+  ];
+
+  els.palette.innerHTML = groups
+    .map(
+      ([label, tiles]) => `
+        <div class="tile-group">
+          <div class="tile-group-label">${label}</div>
+          <div class="tile-row">
+            ${tiles.map(renderPaletteTile).join("")}
+          </div>
+        </div>
+      `,
+    )
+    .join("");
+
+  els.palette.querySelectorAll("[data-tile-id]").forEach((button) => {
+    button.addEventListener("click", () => addTileToTarget(Number(button.dataset.tileId)));
+  });
+}
+
+function renderPaletteTile(tile) {
+  const handMode = state.inputTarget === "hand";
+  const draftMode = state.inputTarget === "meldDraft";
+  const disabled =
+    (handMode && (state.handCounts[tile.id] >= 4 || countTiles(state.handCounts) >= getMaxHandTiles())) ||
+    (draftMode && state.meldDraft.length >= 4);
+  return `
+    <button class="tile-button" type="button" data-tile-id="${tile.id}" data-suit="${tile.suit}" ${disabled ? "disabled" : ""} aria-label="选择 ${tile.label}">
+      ${tile.label}
+      ${state.handCounts[tile.id] ? `<span class="tile-count">${state.handCounts[tile.id]}</span>` : ""}
+    </button>
+  `;
+}
+
+function addTileToTarget(id) {
+  if (state.inputTarget === "hand") {
+    if (state.handCounts[id] >= 4 || countTiles(state.handCounts) >= getMaxHandTiles()) return;
+    state.handCounts = addTile(state.handCounts, id);
+  } else if (state.inputTarget === "meldDraft") {
+    if (state.meldDraft.length >= 4) return;
+    state.meldDraft.push(id);
+  } else if (state.inputTarget === "myDiscards") {
+    state.tableState.myDiscards.push(id);
+  } else {
+    const target = TABLE_TARGETS[state.inputTarget];
+    const opponent = state.tableState.opponents.find((item) => item.id === target.opponentId);
+    opponent.discards.push(id);
+  }
+  state.lastAnalysis = null;
+  renderAllInputs();
+  renderEmptyResult();
+}
+
+function renderHand() {
+  const tileIds = expandCounts(state.handCounts);
+  const validation = validateCurrentHand();
+  els.handCount.textContent = validation.total;
+  els.shantenValue.textContent = state.lastAnalysis?.current ? formatShanten(state.lastAnalysis.current.shanten) : "-";
+  els.effectiveCount.textContent = state.lastAnalysis?.current ? state.lastAnalysis.current.effectiveDraws.remainingCount : "-";
+
+  if (validation.total === 0) {
+    setPill(els.validityPill, "等待录入", "neutral");
+  } else if (validation.ok) {
+    setPill(els.validityPill, validation.total === getReadyHandTiles() ? "可听牌计算" : "可胡牌计算", "good");
+  } else {
+    setPill(els.validityPill, validation.message, "warn");
+  }
+
+  els.handRack.classList.toggle("empty", tileIds.length === 0);
+  els.handRack.innerHTML = tileIds.length ? tileIds.map(renderHandTile).join("") : "请选择暗手牌";
+  els.handRack.querySelectorAll("[data-remove-tile]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.handCounts = removeTile(state.handCounts, Number(button.dataset.removeTile));
+      state.lastAnalysis = null;
+      renderAllInputs();
+      renderEmptyResult();
+    });
+  });
+}
+
+function validateCurrentHand() {
+  const total = countTiles(state.handCounts);
+  const selfMelds = getSelfMelds();
+  if (!selfMelds.length) {
+    const validation = validateHand(state.handCounts);
+    return {
+      ok: validation.ok,
+      total,
+      message: total < 13 ? "未满 13 张" : "牌数不合法",
+    };
+  }
+
+  const ready = getReadyHandTiles();
+  const winning = getMaxHandTiles();
+  const overFour = state.handCounts.find((count) => count > 4);
+  return {
+    ok: !overFour && (total === ready || total === winning),
+    total,
+    message: `副露后暗手应为 ${ready} 或 ${winning} 张`,
+  };
+}
+
+function renderHandTile(id) {
+  const tile = TILE_TYPES[id];
+  return `
+    <button class="hand-tile" type="button" data-remove-tile="${id}" data-suit="${tile.suit}" aria-label="移除 ${tile.label}">
+      ${tile.label}
+    </button>
+  `;
+}
+
+function renderTableState() {
+  renderDiscardRack("myDiscards", state.tableState.myDiscards);
+  state.tableState.opponents.forEach((opponent) => {
+    renderDiscardRack(`${opponent.id}Discards`, opponent.discards);
+  });
+  renderMeldRacks();
+  renderConcealedState();
+
+  const validation = validateTableState(state.handCounts, state.tableState);
+  if (validation.isValid) {
+    els.tableErrors.className = "table-errors empty";
+    els.tableErrors.textContent = "桌面状态合法，已用于修正剩余进张、胡牌听口和弃牌危险度。";
+  } else {
+    els.tableErrors.className = "table-errors bad";
+    els.tableErrors.textContent = validation.errors.join(" ");
+  }
+}
+
+function renderDiscardRack(target, tiles) {
+  const targetInfo = TABLE_TARGETS[target];
+  const rack = els[targetInfo.rack];
+  rack.classList.toggle("empty", tiles.length === 0);
+  rack.innerHTML = tiles.length ? tiles.map((id, index) => renderTableTile(id, target, index)).join("") : "暂无";
+  rack.querySelectorAll("[data-remove-table-tile]").forEach((button) => {
+    button.addEventListener("click", () => removeTableTile(button.dataset.tableTarget, Number(button.dataset.tableIndex)));
+  });
+}
+
+function renderTableTile(id, target, index) {
+  const tile = TILE_TYPES[id];
+  return `
+    <button class="mini-tile" type="button" data-remove-table-tile="${id}" data-table-target="${target}" data-table-index="${index}" data-suit="${tile.suit}" aria-label="移除 ${tile.label}">
+      ${tile.label}
+    </button>
+  `;
+}
+
+function removeTableTile(target, index) {
+  if (target === "myDiscards") {
+    state.tableState.myDiscards.splice(index, 1);
+  } else {
+    const targetInfo = TABLE_TARGETS[target];
+    const opponent = state.tableState.opponents.find((item) => item.id === targetInfo.opponentId);
+    opponent.discards.splice(index, 1);
+  }
+  state.lastAnalysis = null;
+  renderAllInputs();
+  renderEmptyResult();
+}
+
+function renderMeldDraft() {
+  els.kongType.disabled = els.meldType.value !== "kong";
+  els.meldDraftRack.classList.toggle("empty", state.meldDraft.length === 0);
+  els.meldDraftRack.innerHTML = state.meldDraft.length
+    ? state.meldDraft.map((id, index) => renderDraftTile(id, index)).join("")
+    : "切到“副露暂存”后点击 3 或 4 张牌";
+  els.meldDraftRack.querySelectorAll("[data-remove-draft-tile]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.meldDraft.splice(Number(button.dataset.draftIndex), 1);
+      renderMeldDraft();
+      renderPalette();
+    });
+  });
+}
+
+function renderDraftTile(id, index) {
+  const tile = TILE_TYPES[id];
+  return `
+    <button class="mini-tile" type="button" data-remove-draft-tile="${id}" data-draft-index="${index}" data-suit="${tile.suit}" aria-label="移除暂存 ${tile.label}">
+      ${tile.label}
+    </button>
+  `;
+}
+
+function addDraftMeld() {
+  const owner = els.meldOwner.value;
+  const type = els.meldType.value;
+  const kongType = type === "kong" ? els.kongType.value : null;
+  const meld = {
+    owner,
+    type,
+    tiles: [...state.meldDraft],
+    open: type === "kong" ? kongType !== "concealed" : true,
+    kongType,
+    fromPlayer: null,
+  };
+  const validation = validateMeld(meld);
+  if (!validation.isValid) {
+    els.tableErrors.className = "table-errors bad";
+    els.tableErrors.textContent = validation.errors.join(" ");
+    return;
+  }
+
+  if (owner === "self") {
+    state.tableState.melds.push(meld);
+  } else {
+    const opponent = state.tableState.opponents.find((item) => item.id === owner);
+    opponent.melds.push(meld);
+  }
+  state.meldDraft = [];
+  state.lastAnalysis = null;
+  renderAllInputs();
+  renderEmptyResult();
+}
+
+function renderMeldRacks() {
+  renderMeldRack("self", state.tableState.melds, els.selfMeldRack);
+  state.tableState.opponents.forEach((opponent) => {
+    renderMeldRack(opponent.id, opponent.melds, els[`${opponent.id}MeldRack`]);
+  });
+}
+
+function renderMeldRack(owner, melds, rack) {
+  rack.classList.toggle("empty", melds.length === 0);
+  rack.innerHTML = melds.length ? melds.map((meld, index) => renderMeldCard(meld, owner, index)).join("") : "暂无";
+  rack.querySelectorAll("[data-remove-meld]").forEach((button) => {
+    button.addEventListener("click", () => removeMeld(button.dataset.meldOwner, Number(button.dataset.meldIndex)));
+  });
+}
+
+function renderMeldCard(meld, owner, index) {
+  return `
+    <button class="meld-card" type="button" data-remove-meld data-meld-owner="${owner}" data-meld-index="${index}" aria-label="移除 ${OWNER_LABELS[owner]} ${formatMeld(meld)}">
+      <span>${formatMeld(meld)}</span>
+      <small>${meld.open ? "开门" : "暗杠"}</small>
+    </button>
+  `;
+}
+
+function removeMeld(owner, index) {
+  if (owner === "self") {
+    state.tableState.melds.splice(index, 1);
+  } else {
+    const opponent = state.tableState.opponents.find((item) => item.id === owner);
+    opponent.melds.splice(index, 1);
+  }
+  state.lastAnalysis = null;
+  renderAllInputs();
+  renderEmptyResult();
+}
+
+function renderConcealedState() {
+  const concealed = isConcealedHand({ melds: state.tableState.melds });
+  setPill(els.concealedStatePill, concealed.isConcealed ? "门清" : "已开门", concealed.isConcealed ? "good" : "warn");
+}
+
+function calculate(options = {}) {
+  state.rules = readRules();
+  const analysis = analyzeStrategy(state.handCounts, {
+    rules: state.rules,
+    tableState: state.tableState,
+  });
+  state.lastAnalysis = analysis;
+  renderHand();
+  renderTableState();
+
+  if (!analysis.ok) {
+    renderErrors(analysis.errors);
+    return;
+  }
+
+  renderEffectiveDraws(analysis.current.effectiveDraws);
+  renderEfficiency(analysis);
+  renderWinLegality(analysis);
+  renderFanSummary(analysis);
+  renderRoutes(analysis);
+  renderOpponentIntents(analysis);
+  renderWaitDetail(analysis);
+  renderCandidates(analysis);
+  renderSimulationSummary(analysis);
+  renderReviewTraining();
+
+  if (analysis.validation.total === getReadyHandTiles()) {
+    els.recommendTitle.textContent = `${formatShanten(analysis.current.shanten)}，等待摸牌`;
+    els.recommendCopy.textContent = "当前暗手张数处于听牌分析状态，已按副露和全局可见牌修正剩余胡牌张数。";
+    return;
+  }
+
+  const balanced = analysis.routes[STRATEGY_MODES.BALANCED]?.candidate;
+  if (balanced) {
+    els.recommendTitle.textContent = `平衡建议打 ${balanced.discardLabel}`;
+    els.recommendCopy.textContent = balanced.explanations[STRATEGY_MODES.BALANCED];
+  }
+}
+
+function applySimulationResult(simulation) {
+  if (!state.lastAnalysis) return;
+  const byDiscard = new Map(simulation.results.map((r) => [r.discard, r]));
+  state.lastAnalysis.candidates.forEach((candidate) => {
+    const result = byDiscard.get(candidate.discardId);
+    if (!result) return;
+    candidate.simulation = result;
+    candidate.winRate = result.winRate;
+    candidate.averageDrawsToWin = result.averageDrawsToWin;
+    candidate.averageFanOnWin = result.averageFanOnWin;
+    candidate.riskAdjustedValue = result.riskAdjustedValue;
+    candidate.simulationRank = result.simulationRank;
+  });
+
+  const ruleBest = state.lastAnalysis.candidates[0]?.discardId ?? null;
+  const simBest = simulation.bestByRiskAdjustedValue;
+  const ruleLabel = ruleBest === null ? "无" : tileShort(ruleBest);
+  const simLabel = simBest === null ? "无" : tileShort(simBest);
+
+  state.lastAnalysis.simulation = {
+    ...simulation,
+    ruleRecommendation: ruleBest,
+    simulationRecommendation: simBest,
+    isSameRecommendation: ruleBest !== null && ruleBest === simBest,
+    explanation:
+      ruleBest === simBest
+        ? `规则推荐与模拟推荐一致，均倾向打 ${simLabel}。`
+        : `规则推荐偏向打 ${ruleLabel}；模拟结果按未来自摸抽样与风险修正后更倾向打 ${simLabel}。`,
+  };
+}
+
+async function runSimulation() {
+  if (state.simulationRunning) return;
+
+  if (!state.lastAnalysis?.ok || !state.lastAnalysis.candidates.length) {
+    calculate();
+    if (!state.lastAnalysis?.ok || !state.lastAnalysis.candidates.length) {
+      renderSimulationSummary(state.lastAnalysis);
+      return;
+    }
+  }
+
+  const config = readSimulationConfig();
+  const requestId = "ui-" + Date.now().toString(36);
+
+  state.simulationRunning = true;
+  state.simulationRequestId = requestId;
+  state.simulationAbortController = new AbortController();
+
+  els.runSimulationButton.disabled = true;
+  els.runSimulationButton.textContent = "模拟中...";
+  els.cancelSimulationButton.style.display = "";
+  els.cancelSimulationButton.disabled = false;
+  els.simulationProgress.style.display = "";
+  setProgressWidth(0);
+  els.simulationProgressText.textContent = "0%";
+  els.simulationProgressPercent.textContent = "";
+  setPill(els.simulationStatusPill, "模拟中", "warn");
+  updateDiagnostics({ status: "running", executionMode: "", completedTrials: 0, totalTrials: 0, percent: 0, durationMs: 0, trialsPerSecond: 0, error: "", fallbackReason: "", cacheHit: false, cacheMode: config.cacheMode || "auto", requestId });
+
+  try {
+    const result = await runSimulationAsync({
+      concealedHand: state.handCounts,
+      selfMelds: getSelfMelds(),
+      tableState: state.tableState,
+      ruleConfig: state.rules,
+      candidates: state.lastAnalysis.candidates.map((c) => ({
+        discardId: c.discardId,
+        riskScore: c.riskScore,
+        legalWaitCount: c.legalWaitCount,
+      })),
+      simulationConfig: config,
+      useWorker: true,
+      forceExecutionMode: config.forceExecutionMode,
+      cacheMode: config.cacheMode,
+      signal: state.simulationAbortController.signal,
+      onProgress: (info) => {
+        if (state.simulationRequestId !== requestId) return;
+        setProgressWidth(info.percent);
+        els.simulationProgressText.textContent = `${info.percent}%`;
+        els.simulationProgressPercent.textContent =
+          `${info.completedTrials} / ${info.totalTrials}` +
+          (info.usedWorker ? " (Worker)" : " (主线程)");
+        updateDiagnostics({
+          status: "running",
+          completedTrials: info.completedTrials,
+          totalTrials: info.totalTrials,
+          percent: info.percent,
+          requestId,
+        });
+      },
+    });
+
+    if (state.simulationRequestId !== requestId) return;
+
+    if (result.cancelled) {
+      setPill(els.simulationStatusPill, "已取消", "warn");
+      els.simulationSummary.className = "legality-card empty";
+      els.simulationSummary.textContent = "模拟已取消。";
+      updateDiagnostics({ status: "cancelled", requestId });
+    } else if (result.ok && result.result) {
+      applySimulationResult(result.result);
+      renderCandidates(state.lastAnalysis);
+      renderSimulationSummary(state.lastAnalysis);
+
+      if (result.result.fromCache) {
+        setPill(els.simulationStatusPill, `${config.trials} 次(缓存)`, "good");
+      }
+
+      const perfInfo = result.result.durationMs
+        ? `\n耗时 ${(result.result.durationMs / 1000).toFixed(1)}s`
+        : "";
+      const modeLabel = result.executionMode === "cache" ? "缓存" : result.executionMode === "worker" ? "Worker" : "主线程";
+      els.simulationMode.textContent = `执行方式：${modeLabel}${perfInfo}`;
+
+      const durationMs = result.result.durationMs || result.durationMs || 0;
+      const totalTrials = config.trials * (state.lastAnalysis.candidates.length || 1);
+      const tps = durationMs > 0 ? Math.round(totalTrials / (durationMs / 1000)) : 0;
+      updateDiagnostics({
+        status: "completed",
+        executionMode: result.executionMode,
+        completedTrials: totalTrials,
+        totalTrials,
+        percent: 100,
+        durationMs,
+        trialsPerSecond: tps,
+        fallbackReason: result.fallbackReason || "",
+        cacheHit: result.cacheHit === true,
+        cacheMode: config.cacheMode || "auto",
+        requestId,
+      });
+    } else {
+      setPill(els.simulationStatusPill, "模拟失败", "bad");
+      els.simulationSummary.className = "legality-card";
+      els.simulationSummary.innerHTML = `<strong>模拟失败</strong><p>${(result.errors || []).join(" ")}</p>`;
+      updateDiagnostics({ status: "failed", error: (result.errors || []).join(" "), requestId });
+    }
+  } catch (err) {
+    if (state.simulationRequestId !== requestId) return;
+    setPill(els.simulationStatusPill, "模拟失败", "bad");
+    els.simulationSummary.className = "legality-card";
+    els.simulationSummary.innerHTML = `<strong>模拟异常</strong><p>${err.message || String(err)}</p>`;
+    updateDiagnostics({ status: "failed", error: err.message || String(err), requestId });
+  } finally {
+    if (state.simulationRequestId === requestId) {
+      state.simulationRunning = false;
+      state.simulationAbortController = null;
+      state.simulationRequestId = null;
+      els.runSimulationButton.disabled = false;
+      els.runSimulationButton.textContent = "运行模拟";
+      els.cancelSimulationButton.style.display = "none";
+      els.simulationProgress.style.display = "none";
+    }
+  }
+}
+
+function cancelSimulation() {
+  if (!state.simulationRunning) return;
+  if (state.simulationAbortController) {
+    state.simulationAbortController.abort();
+  }
+  cancelActiveSimulation();
+}
+
+function setProgressWidth(percent) {
+  const bar = els.simulationProgressText.parentElement;
+  if (bar) {
+    bar.style.setProperty("--progress", `${percent}%`);
+  }
+}
+
+function updateDiagnostics(fields) {
+  if (!els.simulationDiagnostics) return;
+  const el = els.simulationDiagnostics;
+  if (fields.status !== undefined) el.dataset.status = fields.status;
+  if (fields.executionMode !== undefined) el.dataset.executionMode = fields.executionMode;
+  if (fields.completedTrials !== undefined) el.dataset.completedTrials = String(fields.completedTrials);
+  if (fields.totalTrials !== undefined) el.dataset.totalTrials = String(fields.totalTrials);
+  if (fields.percent !== undefined) el.dataset.percent = String(fields.percent);
+  if (fields.durationMs !== undefined) el.dataset.durationMs = String(fields.durationMs);
+  if (fields.trialsPerSecond !== undefined) el.dataset.trialsPerSecond = String(fields.trialsPerSecond);
+  if (fields.error !== undefined) el.dataset.error = fields.error;
+  if (fields.fallbackReason !== undefined) el.dataset.fallbackReason = fields.fallbackReason;
+  if (fields.cacheHit !== undefined) el.dataset.cacheHit = String(fields.cacheHit);
+  if (fields.cacheMode !== undefined) el.dataset.cacheMode = fields.cacheMode;
+  if (fields.requestId !== undefined) el.dataset.requestId = fields.requestId;
+}
+
+function renderWinLegality(analysis) {
+  const win = analysis.winAnalysis;
+  const concealed = analysis.table?.concealedState ?? isConcealedHand({ melds: state.tableState.melds });
+  const meta = `
+    <span>暗手 ${analysis.validation.total} 张，副露 ${state.tableState.melds.length} 组，${concealed.isConcealed ? "门清" : "已开门"}</span>
+  `;
+
+  if (!win?.isWinning) {
+    setPill(els.winStatusPill, "当前不可胡", "warn");
+    els.winLegality.className = "legality-card";
+    els.winLegality.innerHTML = `
+      <strong>当前暗手未成胡</strong>
+      ${meta}
+      <p>${win?.legalityReason ?? "当前暗手张数与副露数量未形成可胡结构，可参考四路线弃牌或听牌详情。"}</p>
+    `;
+    return;
+  }
+
+  setPill(els.winStatusPill, win.isLegalWin ? "当前可胡" : "当前不可胡", win.isLegalWin ? "good" : "bad");
+  els.winLegality.className = "legality-card";
+  els.winLegality.innerHTML = `
+    <strong>${win.winTypeLabel}，${win.totalFan} Fan</strong>
+    ${meta}
+    <span>${win.patterns.map((pattern) => pattern.label).join("、")}</span>
+    <p>${win.legalityReason}</p>
+  `;
+}
+
+function renderEfficiency(analysis) {
+  const phase = analysis.table?.phaseInfo;
+  const meldCount = state.tableState.melds.length;
+  setPill(els.efficiencyStatusPill, "副露牌效精确", "good");
+  els.efficiencyDetail.className = "legality-card";
+  els.efficiencyDetail.innerHTML = `
+    <strong>标准向听：${formatShanten(analysis.current.shanten)}</strong>
+    <span>副露 ${meldCount} 组，当前暗手 ${analysis.validation.total} 张，阶段：${phase?.phaseLabel ?? "已校验"}</span>
+    <p>副露向听已支持 0-4 组固定面子的标准牌型精确计算；候选弃牌只从暗手枚举，进张和听口按副露后的暗手张数计算。</p>
+  `;
+}
+
+function renderRoutes(analysis) {
+  const available = Object.values(STRATEGY_MODES).map((mode) => analysis.routes[mode]).filter(Boolean);
+  els.routeTotal.textContent = `${available.length} 条`;
+  els.routeTotal.className = `pill ${available.length ? "good" : "neutral"}`;
+
+  if (!available.length) {
+    els.routeGrid.innerHTML = Object.values(STRATEGY_MODES)
+      .map((mode) => `<article class="route-card empty">${STRATEGY_LABELS[mode]}等待可弃牌暗手</article>`)
+      .join("");
+    return;
+  }
+
+  els.routeGrid.innerHTML = Object.values(STRATEGY_MODES)
+    .map((mode) => {
+      const route = analysis.routes[mode];
+      if (!route) return `<article class="route-card empty">${STRATEGY_LABELS[mode]}等待可弃牌暗手</article>`;
+      const candidate = route.candidate;
+      return `
+        <article class="route-card" data-mode="${mode}">
+          <span class="route-kicker">${route.label}</span>
+          <h3>打 ${candidate.discardLabel}</h3>
+          <p>${route.summary}</p>
+          <div class="score-row">
+            <span>总分 ${candidate.routeScores[mode]}</span>
+            <span>向听 ${formatShanten(candidate.shantenAfter)}</span>
+            <span>危险度 ${candidate.riskScore}</span>
+            ${candidate.simulation ? `<span>模拟胡率 ${formatPercent(candidate.simulation.winRate)}</span>` : ""}
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+}
+
+function renderOpponentIntents(analysis) {
+  const intents = analysis.table?.opponentIntents ?? [];
+  const meaningful = intents.filter((intent) => intent.likelyPatterns.length > 0);
+  els.intentTotal.textContent = `${meaningful.length} 项`;
+  els.intentTotal.className = `pill ${meaningful.length ? "warn" : "neutral"}`;
+  els.opponentIntents.className = `intent-grid ${intents.length ? "" : "empty"}`;
+  els.opponentIntents.innerHTML = intents.length
+    ? intents
+        .map(
+          (intent) => `
+            <article class="intent-card">
+              <strong>${intent.label}</strong>
+              <span class="pill ${intent.riskLevel === "high" ? "bad" : intent.riskLevel === "medium" ? "warn" : "neutral"}">${intent.riskLabel}</span>
+              <p>${intent.explanation}</p>
+            </article>
+          `,
+        )
+        .join("")
+    : "暂无对手倾向。";
+}
+
+function renderFanSummary(analysis) {
+  if (analysis.fanResult.isWinning) {
+    els.fanSummary.className = "fan-summary";
+    els.fanSummary.innerHTML = `
+      <strong>${analysis.fanResult.names.join("、")}</strong>
+      <span>${analysis.fanResult.fan} Fan，${analysis.fanResult.legal ? "当前规则可胡" : "当前规则不可胡"}</span>
+      <p>${analysis.fanResult.reason}</p>
+    `;
+    return;
+  }
+
+  const potential = analysis.fanResult.potential;
+  els.fanSummary.className = "fan-summary";
+  els.fanSummary.innerHTML = `
+    <strong>${potential.labels.join("、")}</strong>
+    <span>番型潜力 ${potential.score}</span>
+    <p>${potential.notes.join(" ")}</p>
+  `;
+}
+
+function renderWaitDetail(analysis) {
+  const waitAnalysis =
+    analysis.current.waitAnalysis ??
+    analysis.routes[STRATEGY_MODES.BALANCED]?.candidate?.waitAnalysis ??
+    null;
+
+  if (!waitAnalysis?.waits?.length) {
+    setPill(els.waitStatusPill, "0 口", "neutral");
+    els.waitDetail.className = "wait-detail empty";
+    els.waitDetail.textContent = "当前没有可展示的胡牌听口。";
+    return;
+  }
+
+  setPill(
+    els.waitStatusPill,
+    `合法 ${waitAnalysis.legalWaitCount} / 非法 ${waitAnalysis.illegalWaitCount}`,
+    waitAnalysis.legalWaitCount > 0 ? "good" : "bad",
+  );
+  els.waitDetail.className = "wait-detail";
+  els.waitDetail.innerHTML = waitAnalysis.waits
+    .map(
+      (wait) => `
+        <div class="wait-row ${wait.isLegalWin ? "legal" : "illegal"}">
+          <strong>${wait.label}</strong>
+          <span>剩 ${wait.remaining} 张，${wait.winTypeLabel}，${wait.totalFan} Fan</span>
+          <span class="pill ${wait.isLegalWin ? "good" : "bad"}">${wait.isLegalWin ? "可胡" : "不可胡"}</span>
+          <p>${wait.reason}</p>
+        </div>
+      `,
+    )
+    .join("");
+}
+
+function renderEffectiveDraws(effectiveDraws) {
+  els.drawTotal.textContent = `${effectiveDraws.remainingCount} 张`;
+  els.drawTotal.className = `pill ${effectiveDraws.remainingCount > 0 ? "good" : "neutral"}`;
+  els.effectiveDraws.classList.toggle("empty", effectiveDraws.draws.length === 0);
+  els.effectiveDraws.innerHTML = effectiveDraws.draws.length
+    ? effectiveDraws.draws
+        .map(
+          (draw) => `
+            <span class="draw-tile" data-suit="${TILE_TYPES[draw.id].suit}">
+              ${draw.label}<small>剩 ${draw.remainingCount}</small>
+            </span>
+          `,
+        )
+        .join("")
+    : "没有能降低当前向听的进张。";
+}
+
+function renderCandidates(analysis) {
+  if (!analysis.candidates.length) {
+    els.candidateTotal.textContent = "0 项";
+    els.candidateTotal.className = "pill neutral";
+    els.candidateBody.innerHTML = `<tr><td colspan="8" class="empty-cell">可弃牌暗手张数时显示候选弃牌评分</td></tr>`;
+    return;
+  }
+
+  const concealed = analysis.table?.concealedState;
+  els.candidateTotal.textContent = `${analysis.candidates.length} 项`;
+  els.candidateTotal.className = "pill good";
+  els.candidateBody.innerHTML = analysis.candidates
+    .map(
+      (candidate) => `
+        <tr>
+          <td><strong>${candidate.discardLabel}</strong><br><span class="muted">${formatShanten(candidate.shantenAfter)}</span></td>
+          <td>${renderRouteScores(candidate)}</td>
+          <td><span class="pill ${riskTone(candidate.riskLevel)}">${candidate.riskLabel}</span><br><span class="muted">${candidate.riskScore} / 100</span></td>
+          <td>${candidate.riskTags.map((tag) => `<span class="score-chip">${tag}</span>`).join("")}</td>
+          <td>${renderWaitStats(candidate.waitAnalysis)}</td>
+          <td>${renderSimulationStats(candidate)}</td>
+          <td>${candidate.ruleState}<br><span class="muted">副露向听 ${formatShanten(candidate.shantenAfter)}；精确进张 ${candidate.actualRemainingCount}</span><br><span class="muted">${concealed?.isConcealed ? "门清保留" : "副露已开门"}；防守分 ${candidate.defenseScore}</span></td>
+          <td>${candidate.explanations[STRATEGY_MODES.DEFENSE]}<br><span class="muted">${candidate.explanations[STRATEGY_MODES.BALANCED]}</span></td>
+        </tr>
+      `,
+    )
+    .join("");
+}
+
+function renderSimulationSummary(analysis) {
+  if (!analysis?.ok) {
+    setPill(els.simulationStatusPill, "未运行", "neutral");
+    els.runSimulationButton.disabled = true;
+    els.simulationSummary.className = "legality-card empty";
+    els.simulationSummary.textContent = "牌局合法并生成候选弃牌后，可运行自家牌效抽样模拟。";
+    els.simulationMode.textContent = "";
+    return;
+  }
+
+  if (!analysis.candidates.length) {
+    setPill(els.simulationStatusPill, "无候选", "neutral");
+    els.runSimulationButton.disabled = true;
+    els.simulationSummary.className = "legality-card empty";
+    els.simulationSummary.textContent = "当前暗手张数不是待弃牌状态，没有可模拟的候选弃牌。";
+    els.simulationMode.textContent = "";
+    return;
+  }
+
+  els.runSimulationButton.disabled = false;
+  if (!analysis.simulation) {
+    setPill(els.simulationStatusPill, "待运行", "neutral");
+    els.simulationSummary.className = "legality-card empty";
+    els.simulationSummary.textContent = "当前模拟为自家牌效抽样，不包含完整四家博弈和真实对手策略。点击运行后会为每个候选弃牌估算未来自摸胡率、平均摸数、平均番数和风险修正 EV。";
+    els.simulationMode.textContent = "";
+    return;
+  }
+
+  const simulation = analysis.simulation;
+  const best = analysis.candidates.find((candidate) => candidate.discardId === simulation.bestByRiskAdjustedValue);
+  if (!best?.simulation) {
+    setPill(els.simulationStatusPill, "模拟失败", "bad");
+    els.simulationSummary.className = "legality-card";
+    els.simulationSummary.innerHTML = `<strong>模拟未产出有效结果</strong><p>${simulation.errors.join(" ") || "请检查候选弃牌与桌面录入。"}</p>`;
+    els.simulationMode.textContent = "";
+    return;
+  }
+
+  setPill(els.simulationStatusPill, `${simulation.config.trials} 次`, "good");
+
+  const durationInfo = simulation.durationMs ? `，耗时 ${(simulation.durationMs / 1000).toFixed(1)}s` : "";
+  const cacheInfo = simulation.fromCache ? "，本次结果来自缓存" : "";
+  const candidatesCount = simulation.results?.length ?? 0;
+  const trialsPerSecond = simulation.durationMs > 0
+    ? Math.round((simulation.config.trials * candidatesCount) / (simulation.durationMs / 1000))
+    : null;
+
+  els.simulationSummary.className = "legality-card";
+  els.simulationSummary.innerHTML = `
+    <strong>模拟推荐：打 ${best.discardLabel}</strong>
+    <span>${simulation.config.trials} 次模拟，未来 ${simulation.config.maxSelfDraws} 摸内合法胡率 ${formatPercent(best.simulation.winRate)}，平均 ${best.simulation.averageDrawsToWin.toFixed(2)} 摸成胡。</span>
+    <span>平均番数 ${best.simulation.averageFanOnWin.toFixed(2)}，风险修正 EV ${best.simulation.riskAdjustedValue.toFixed(3)}，排名 #${best.simulation.simulationRank}。</span>
+    ${trialsPerSecond ? `<span>性能：${trialsPerSecond} trials/s，候选 ${candidatesCount} 项${durationInfo}${cacheInfo}</span>` : ""}
+    <p>${simulation.explanation} 当前模拟为自家牌效抽样，不包含完整四家博弈。</p>
+  `;
+}
+
+function renderSimulationStats(candidate) {
+  if (!candidate.simulation) {
+    return `<span class="muted">未模拟</span>`;
+  }
+  return `
+    <span class="score-chip">胡率 ${formatPercent(candidate.simulation.winRate)}</span>
+    <span class="score-chip">均摸 ${candidate.simulation.averageDrawsToWin.toFixed(2)}</span>
+    <span class="score-chip">均番 ${candidate.simulation.averageFanOnWin.toFixed(2)}</span>
+    <span class="score-chip">EV ${candidate.simulation.riskAdjustedValue.toFixed(3)}</span>
+    <span class="score-chip">#${candidate.simulation.simulationRank}</span>
+  `;
+}
+
+function renderWaitStats(waitAnalysis) {
+  if (!waitAnalysis.waits.length) return `<span class="muted">0 口</span>`;
+  return `
+    <span class="score-chip">合法 ${waitAnalysis.legalWaitCount}</span>
+    <span class="score-chip">剩余 ${waitAnalysis.totalRemainingLegal}</span>
+    <span class="score-chip">非法 ${waitAnalysis.illegalWaitCount}</span>
+  `;
+}
+
+function renderRouteScores(candidate) {
+  return Object.values(STRATEGY_MODES)
+    .map((mode) => `<span class="score-chip">${STRATEGY_LABELS[mode]} ${candidate.routeScores[mode]}</span>`)
+    .join("");
+}
+
+function renderErrors(errors) {
+  els.recommendTitle.textContent = "牌局校验未通过";
+  els.recommendCopy.textContent = errors.join(" ");
+  els.routeTotal.textContent = "0 条";
+  els.routeTotal.className = "pill bad";
+  els.routeGrid.innerHTML = `<article class="route-card empty">请先修正暗手、副露或桌面录入错误</article>`;
+  els.intentTotal.textContent = "0 项";
+  els.intentTotal.className = "pill bad";
+  els.opponentIntents.className = "intent-grid empty";
+  els.opponentIntents.textContent = "牌局合法后显示对手倾向。";
+  setPill(els.winStatusPill, "未通过", "bad");
+  setPill(els.efficiencyStatusPill, "张数不匹配", "bad");
+  els.efficiencyDetail.className = "legality-card empty";
+  els.efficiencyDetail.textContent = errors.join(" ");
+  els.winLegality.className = "legality-card empty";
+  els.winLegality.textContent = "牌局合法后显示胡牌合法性。";
+  els.fanSummary.className = "fan-summary empty";
+  els.fanSummary.textContent = "规则与番型将在牌局合法后显示。";
+  setPill(els.waitStatusPill, "0 口", "bad");
+  els.waitDetail.className = "wait-detail empty";
+  els.waitDetail.textContent = "牌局合法后显示听牌详情。";
+  els.drawTotal.textContent = "0 张";
+  els.drawTotal.className = "pill bad";
+  els.effectiveDraws.className = "tile-list empty";
+  els.effectiveDraws.textContent = "请先修正暗手数量、单牌数量或桌面可见牌数量。";
+  renderCandidates({ candidates: [] });
+  renderSimulationSummary(null);
+  renderReviewTraining();
+}
+
+function renderEmptyResult() {
+  els.recommendTitle.textContent = "录入暗手后点击计算";
+  els.recommendCopy.textContent = "有副露时，系统会按副露组数校验暗手数量，并把副露纳入番型、门清、可见牌和防守风险。";
+  els.routeTotal.textContent = "0 条";
+  els.routeTotal.className = "pill neutral";
+  els.routeGrid.innerHTML = Object.values(STRATEGY_MODES)
+    .map((mode) => `<article class="route-card empty">${STRATEGY_LABELS[mode]}路线等待计算</article>`)
+    .join("");
+  els.intentTotal.textContent = "0 项";
+  els.intentTotal.className = "pill neutral";
+  els.opponentIntents.className = "intent-grid empty";
+  els.opponentIntents.textContent = "录入对手弃牌或副露后显示基础倾向。";
+  setPill(els.winStatusPill, "未计算", "neutral");
+  setPill(els.efficiencyStatusPill, "未计算", "neutral");
+  els.efficiencyDetail.className = "legality-card empty";
+  els.efficiencyDetail.textContent = "点击计算后显示副露数量、当前暗手张数、阶段、标准向听与精确牌效状态。";
+  els.winLegality.className = "legality-card empty";
+  els.winLegality.textContent = "点击计算后显示暗手张数、副露组数、门清状态、胡牌类型、番型和规则原因。";
+  els.fanSummary.className = "fan-summary empty";
+  els.fanSummary.textContent = "点击计算后显示当前番型或潜力。";
+  setPill(els.waitStatusPill, "0 口", "neutral");
+  els.waitDetail.className = "wait-detail empty";
+  els.waitDetail.textContent = "听牌或候选弃牌进入听牌后，显示每张胡牌是否合法。";
+  els.drawTotal.textContent = "0 张";
+  els.drawTotal.className = "pill neutral";
+  els.effectiveDraws.className = "tile-list empty";
+  els.effectiveDraws.textContent = "点击计算后显示扣除全局可见牌后的进张。";
+  renderCandidates({ candidates: [] });
+  renderSimulationSummary(null);
+  renderReviewTraining();
+}
+
+function riskTone(level) {
+  return {
+    safe: "good",
+    low: "neutral",
+    medium: "warn",
+    high: "bad",
+  }[level] ?? "neutral";
+}
+
+function setPill(el, text, tone) {
+  el.textContent = text;
+  el.className = `pill ${tone}`;
+}
+
+function formatPercent(value) {
+  return `${Math.round(Number(value ?? 0) * 1000) / 10}%`;
+}
+
+function buildSnapshotFromCurrent(overrides = {}) {
+  const analysis = state.lastAnalysis;
+  return createReviewSnapshot({
+    concealedHand: state.handCounts,
+    selfMelds: getSelfMelds(),
+    tableState: state.tableState,
+    ruleConfig: state.rules,
+    simulationConfig: readSimulationConfig(),
+    strategyResult: analysis,
+    simulationResult: analysis?.simulation ?? null,
+    selectedMode: overrides.selectedMode ?? els.userModeSelect.value,
+    title: overrides.title ?? els.reviewTitle.value,
+    tags: overrides.tags ?? els.reviewTags.value,
+    note: overrides.note ?? els.reviewNote.value,
+  });
+}
+
+function saveCurrentReview() {
+  if (!state.lastAnalysis?.ok) calculate();
+  if (!state.lastAnalysis?.ok) {
+    setReviewStatus("请先得到合法牌局分析后再保存。", "bad");
+    return;
+  }
+  const snapshot = buildSnapshotFromCurrent();
+  const result = saveReviewSnapshot(snapshot);
+  if (!result.ok) {
+    setReviewStatus(result.error ?? "保存失败。", "bad");
+    return;
+  }
+  state.reviews = loadReviewSnapshots();
+  setReviewStatus("已保存到复盘列表。", "good");
+  renderReviewTraining();
+}
+
+function generateDecisionReview() {
+  if (!state.lastAnalysis?.ok) calculate();
+  if (!state.lastAnalysis?.ok || !state.lastAnalysis.candidates.length) {
+    setReviewStatus("当前没有可对比的候选弃牌。", "bad");
+    return;
+  }
+  const discard = els.userDiscardSelect.value;
+  const mode = els.userModeSelect.value;
+  const snapshot = buildSnapshotFromCurrent({ selectedMode: mode });
+  const comparison = compareUserDecision(snapshot, {
+    discard,
+    mode,
+    reason: els.userReason.value,
+  });
+  snapshot.userDecision = {
+    discard,
+    reason: els.userReason.value,
+    mode,
+  };
+  snapshot.review = {
+    grade: comparison.grade,
+    score: comparison.score,
+    summary: comparison.summary,
+    differences: comparison.differences,
+    missedOpportunities: comparison.missedOpportunities,
+    riskWarnings: comparison.riskWarnings,
+  };
+  const result = saveReviewSnapshot(snapshot);
+  if (!result.ok) {
+    setReviewStatus(result.error ?? "复盘保存失败。", "bad");
+    return;
+  }
+  state.lastComparison = comparison;
+  state.reviews = loadReviewSnapshots();
+  setReviewStatus("已生成复盘并保存。", comparison.grade === "mistake" ? "warn" : "good");
+  renderReviewTraining();
+}
+
+function openReview(id) {
+  const snapshot = state.reviews.find((item) => item.id === id);
+  if (!snapshot) return;
+  state.handCounts = [...snapshot.state.concealedHand];
+  state.tableState = snapshot.state.tableState;
+  writeRules(snapshot.state.ruleConfig);
+  state.lastComparison = snapshot.review?.score !== null ? snapshot.review : null;
+  renderAllInputs();
+  calculate();
+  setReviewStatus("已还原复盘场景。", "good");
+}
+
+function removeReview(id) {
+  const result = deleteReviewSnapshot(id);
+  state.reviews = loadReviewSnapshots();
+  if (result.ok) setReviewStatus("复盘已删除。", "neutral");
+  renderReviewTraining();
+}
+
+function createTrainingFromReview(id) {
+  const snapshot = state.reviews.find((item) => item.id === id);
+  if (!snapshot) return;
+  const question = createTrainingQuestionFromSnapshot(snapshot, {
+    mode: snapshot.userDecision?.mode ?? snapshot.analysis?.selectedMode ?? STRATEGY_MODES.BALANCED,
+    includeSimulation: true,
+    allowMultipleAcceptedAnswers: true,
+  });
+  if (question.errors?.length) {
+    setReviewStatus(question.errors.join(" "), "bad");
+    return;
+  }
+  const result = saveTrainingQuestion(question);
+  if (!result.ok) {
+    setReviewStatus(result.error ?? "训练题保存失败。", "bad");
+    return;
+  }
+  state.trainingQuestions = loadTrainingQuestions();
+  setReviewStatus("已从复盘生成训练题。", "good");
+  renderReviewTraining();
+}
+
+function openTrainingQuestion(id) {
+  state.activeQuestion = state.trainingQuestions.find((item) => item.id === id) ?? null;
+  renderReviewTraining();
+}
+
+function removeTrainingQuestion(id) {
+  const result = deleteTrainingQuestion(id);
+  state.trainingQuestions = loadTrainingQuestions();
+  if (state.activeQuestion?.id === id) state.activeQuestion = null;
+  if (result.ok) setDataIoStatus("训练题已删除。", "neutral");
+  renderReviewTraining();
+}
+
+function submitTrainingAnswer() {
+  if (!state.activeQuestion) return;
+  const graded = gradeTrainingAnswer(state.activeQuestion, els.trainingAnswerSelect.value);
+  els.trainingResult.className = `legality-card ${graded.grade === "wrong" ? "" : "empty"}`;
+  els.trainingResult.innerHTML = `
+    <strong>${graded.grade === "correct" ? "正确" : graded.grade === "acceptable" ? "可接受" : "需要复盘"}，${graded.score} 分</strong>
+    <p>${graded.explanation}</p>
+  `;
+}
+
+function exportReviewTrainingData() {
+  els.reviewJsonText.value = exportReviewData();
+  setDataIoStatus("已导出复盘和训练题 JSON。", "good");
+}
+
+function importReviewTrainingData() {
+  const result = importReviewData(els.reviewJsonText.value);
+  state.reviews = loadReviewSnapshots();
+  state.trainingQuestions = loadTrainingQuestions();
+  const tone = result.ok ? "good" : "bad";
+  setDataIoStatus(
+    result.ok
+      ? `导入复盘 ${result.importedReviews} 条，训练题 ${result.importedTrainingQuestions} 道，跳过 ${result.skipped} 项。${result.errors.join(" ")}`
+      : result.errors.join(" "),
+    tone,
+  );
+  renderReviewTraining();
+}
+
+function renderReviewTraining() {
+  renderDecisionControls();
+  renderReviewResult();
+  renderReviewList();
+  renderTrainingList();
+  renderTrainingPanel();
+}
+
+function renderDecisionControls() {
+  const candidates = state.lastAnalysis?.candidates ?? [];
+  els.saveReviewButton.disabled = !state.lastAnalysis?.ok;
+  els.generateReviewButton.disabled = !state.lastAnalysis?.ok || !candidates.length;
+  els.userDiscardSelect.innerHTML = candidates.length
+    ? candidates
+        .map((candidate) => `<option value="${tileShort(candidate.discardId)}">${candidate.discardLabel}</option>`)
+        .join("")
+    : `<option value="">等待候选弃牌</option>`;
+}
+
+function renderReviewResult() {
+  const comparison = state.lastComparison;
+  if (!comparison) {
+    els.reviewResult.className = "legality-card empty";
+    els.reviewResult.textContent = "选择实际弃牌并生成复盘后，这里会显示评分、差异、风险提醒和错过机会。";
+    return;
+  }
+  const grade = comparison.grade ?? "unknown";
+  const score = comparison.score ?? "-";
+  const differences = comparison.differences ?? [];
+  const warnings = comparison.riskWarnings ?? [];
+  const misses = comparison.missedOpportunities ?? [];
+  els.reviewResult.className = "legality-card";
+  els.reviewResult.innerHTML = `
+    <strong id="review-score-pill">${reviewGradeLabel(grade)}，${score} 分</strong>
+    <p>${comparison.summary}</p>
+    <div class="review-chips">
+      ${differences.map((item) => `<span class="score-chip">${item.label}: ${item.explanation}</span>`).join("")}
+      ${warnings.map((item) => `<span class="score-chip">${item}</span>`).join("")}
+      ${misses.map((item) => `<span class="score-chip">${item}</span>`).join("")}
+    </div>
+  `;
+}
+
+function renderReviewList() {
+  if (!state.reviews.length) {
+    els.reviewList.className = "history-list empty";
+    els.reviewList.textContent = "还没有复盘。保存当前场景后会出现在这里。";
+    return;
+  }
+  els.reviewList.className = "history-list";
+  els.reviewList.innerHTML = state.reviews
+    .slice(0, 12)
+    .map(
+      (review) => `
+        <article class="history-item">
+          <div>
+            <strong>${review.title}</strong>
+            <span>${formatDate(review.createdAt)} · ${review.review?.score ?? "未评分"} 分</span>
+            <div>${(review.tags ?? []).map((tag) => `<span class="score-chip">${tag}</span>`).join("")}</div>
+          </div>
+          <div class="history-actions">
+            <button class="text-action" type="button" data-open-review="${review.id}">打开</button>
+            <button class="text-action" type="button" data-create-training="${review.id}">生成训练题</button>
+            <button class="text-action" type="button" data-delete-review="${review.id}">删除</button>
+          </div>
+        </article>
+      `,
+    )
+    .join("");
+  els.reviewList.querySelectorAll("[data-open-review]").forEach((button) => {
+    button.addEventListener("click", () => openReview(button.dataset.openReview));
+  });
+  els.reviewList.querySelectorAll("[data-create-training]").forEach((button) => {
+    button.addEventListener("click", () => createTrainingFromReview(button.dataset.createTraining));
+  });
+  els.reviewList.querySelectorAll("[data-delete-review]").forEach((button) => {
+    button.addEventListener("click", () => removeReview(button.dataset.deleteReview));
+  });
+}
+
+function renderTrainingList() {
+  if (!state.trainingQuestions.length) {
+    els.trainingList.className = "history-list empty";
+    els.trainingList.textContent = "还没有训练题。可以从复盘历史生成。";
+    return;
+  }
+  els.trainingList.className = "history-list";
+  els.trainingList.innerHTML = state.trainingQuestions
+    .slice(0, 12)
+    .map(
+      (question) => `
+        <article class="history-item">
+          <div>
+            <strong>${question.prompt}</strong>
+            <span>${formatDate(question.createdAt)} · ${difficultyLabel(question.difficulty)}</span>
+            <div>${(question.tags ?? []).slice(0, 5).map((tag) => `<span class="score-chip">${tag}</span>`).join("")}</div>
+          </div>
+          <div class="history-actions">
+            <button class="text-action" type="button" data-open-training="${question.id}">开始练习</button>
+            <button class="text-action" type="button" data-delete-training="${question.id}">删除</button>
+          </div>
+        </article>
+      `,
+    )
+    .join("");
+  els.trainingList.querySelectorAll("[data-open-training]").forEach((button) => {
+    button.addEventListener("click", () => openTrainingQuestion(button.dataset.openTraining));
+  });
+  els.trainingList.querySelectorAll("[data-delete-training]").forEach((button) => {
+    button.addEventListener("click", () => removeTrainingQuestion(button.dataset.deleteTraining));
+  });
+}
+
+function renderTrainingPanel() {
+  const question = state.activeQuestion;
+  if (!question) {
+    els.trainingPanel.className = "training-panel empty";
+    els.trainingPanel.innerHTML = "从训练题库选择一道题后开始练习。";
+    els.trainingAnswerSelect.innerHTML = `<option value="">暂无题目</option>`;
+    els.submitTrainingAnswer.disabled = true;
+    els.trainingResult.className = "legality-card empty";
+    els.trainingResult.textContent = "提交答案后显示解析。";
+    return;
+  }
+  const tileIds = expandCounts(question.state.concealedHand);
+  const uniqueTiles = [...new Set(tileIds)];
+  els.trainingPanel.className = "training-panel";
+  els.trainingPanel.innerHTML = `
+    <strong>${question.prompt}</strong>
+    <div class="mini-rack">${tileIds.map(renderStaticTile).join("")}</div>
+    <p>${difficultyLabel(question.difficulty)} · ${(question.tags ?? []).slice(0, 5).join(" / ")}</p>
+  `;
+  els.trainingAnswerSelect.innerHTML = uniqueTiles
+    .map((id) => `<option value="${tileShort(id)}">${TILE_TYPES[id].label}</option>`)
+    .join("");
+  els.submitTrainingAnswer.disabled = false;
+  els.trainingResult.className = "legality-card empty";
+  els.trainingResult.textContent = "选择一张暗手牌提交后，再显示答案解析。";
+}
+
+function renderStaticTile(id) {
+  const tile = TILE_TYPES[id];
+  return `<span class="mini-tile" data-suit="${tile.suit}">${tile.label}</span>`;
+}
+
+function setReviewStatus(message, tone) {
+  els.reviewSaveStatus.textContent = message;
+  els.reviewSaveStatus.className = `pill ${tone}`;
+}
+
+function setDataIoStatus(message, tone) {
+  els.dataIoStatus.textContent = message;
+  els.dataIoStatus.className = `pill ${tone}`;
+}
+
+function reviewGradeLabel(grade) {
+  return {
+    excellent: "优秀",
+    good: "合理",
+    risky: "偏冒险",
+    mistake: "明显失误",
+    unknown: "无法判断",
+  }[grade] ?? "未评分";
+}
+
+function difficultyLabel(difficulty) {
+  return {
+    easy: "简单",
+    medium: "中等",
+    hard: "困难",
+  }[difficulty] ?? "未分级";
+}
+
+function formatDate(value) {
+  if (!value) return "未知时间";
+  return new Date(value).toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+init();
