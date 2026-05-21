@@ -40,6 +40,7 @@ const sourceFiles = [
   "src/mahjong/training.mjs",
   "src/mahjong/storage.mjs",
   "src/mahjong/cache.mjs",
+  "scripts/serve-static.mjs",
 ];
 
 let passed = 0;

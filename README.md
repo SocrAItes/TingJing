@@ -157,11 +157,22 @@ node --check src/mahjong/cache.mjs
 
 当前项目没有 `package.json`，没有 npm typecheck / lint / build 脚本可运行。
 
-浏览器验证（需要 Chrome remote debugging）：
+浏览器验证（v1.2.2 起脚本会自启动本地 HTTP server 和独立 Chrome / Edge 调试实例）：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.2.ps1
 ```
+
+可选参数：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.2.ps1 -ServerPort 4173 -DebugPort 9231
+powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.2.ps1 -ChromePath "C:\Program Files\Google\Chrome\Application\chrome.exe"
+powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.2.ps1 -UseExistingChrome
+powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.2.ps1 -KeepOpen
+```
+
+默认模式下脚本只会关闭自己启动的浏览器和静态服务；`-UseExistingChrome` 会连接外部 remote-debugging Chrome，但不会关闭用户已有浏览器。
 
 ## 支持边界
 

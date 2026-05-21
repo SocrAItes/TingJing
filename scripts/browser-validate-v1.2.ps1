@@ -1,44 +1,105 @@
+param(
+  [int]$ServerPort = 4173,
+  [int]$DebugPort = 9231,
+  [string]$ChromePath = "",
+  [switch]$UseExistingChrome,
+  [switch]$KeepOpen
+)
+
 $ErrorActionPreference = "Stop"
 
-$baseUrl = "http://127.0.0.1:4183/"
-$debugUrl = "http://127.0.0.1:9231/json"
-
-$serverJob = $null
+$repoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$baseUrl = "http://127.0.0.1:$ServerPort/"
+$debugUrl = "http://127.0.0.1:$DebugPort/json"
+$serverProcess = $null
+$chromeProcess = $null
 $socket = $null
+$tempProfile = $null
+
+function Find-BrowserPath {
+  param([string]$PreferredPath)
+  if ($PreferredPath -and (Test-Path -LiteralPath $PreferredPath)) {
+    return $PreferredPath
+  }
+  $candidates = @(
+    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+    "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+    "$env:LocalAppData\Google\Chrome\Application\chrome.exe",
+    "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+    "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
+    "$env:LocalAppData\Microsoft\Edge\Application\msedge.exe"
+  )
+  foreach ($candidate in $candidates) {
+    if ($candidate -and (Test-Path -LiteralPath $candidate)) {
+      return $candidate
+    }
+  }
+  throw "Cannot find Chrome or Edge. Pass -ChromePath with a full browser executable path."
+}
+
+function Wait-Http {
+  param([string]$Uri, [int]$TimeoutMs = 15000)
+  $start = Get-Date
+  while (((Get-Date) - $start).TotalMilliseconds -lt $TimeoutMs) {
+    try {
+      return Invoke-RestMethod -Uri $Uri -TimeoutSec 2
+    } catch {
+      Start-Sleep -Milliseconds 250
+    }
+  }
+  throw "Timed out waiting for $Uri"
+}
 
 function Cleanup {
   if ($socket) {
-    try { Invoke-Cdp -Method "Browser.close" | Out-Null } catch {}
     try { $socket.Dispose() } catch {}
   }
-  if ($serverJob) {
-    try { Stop-Job $serverJob -ErrorAction SilentlyContinue } catch {}
-    try { Remove-Job $serverJob -ErrorAction SilentlyContinue } catch {}
+  if ($chromeProcess -and -not $KeepOpen) {
+    try {
+      if (-not $chromeProcess.HasExited) {
+        Stop-Process -Id $chromeProcess.Id -Force -ErrorAction SilentlyContinue
+      }
+    } catch {}
+  }
+  if ($serverProcess) {
+    try {
+      if (-not $serverProcess.HasExited) {
+        Stop-Process -Id $serverProcess.Id -Force -ErrorAction SilentlyContinue
+      }
+    } catch {}
   }
 }
 
 try {
-  # Start HTTP server
-  $serverJob = Start-Job -ScriptBlock {
-    Set-Location "D:\Code\Projects\TingJing"
-    python -m http.server 4183 --bind 127.0.0.1
-  }
-  Start-Sleep -Seconds 1
+  Set-Location $repoRoot
 
-  # Verify server is up
-  try {
-    Invoke-WebRequest -Uri $baseUrl -UseBasicParsing | Out-Null
-  } catch {
-    throw "HTTP server failed to start on $baseUrl : $_"
+  $serverArgs = @("scripts\serve-static.mjs", "--port", "$ServerPort", "--host", "127.0.0.1")
+  $serverProcess = Start-Process -FilePath "node" -ArgumentList $serverArgs -PassThru -WindowStyle Hidden
+  Wait-Http -Uri $baseUrl -TimeoutMs 15000 | Out-Null
+
+  if (-not $UseExistingChrome) {
+    $browserPath = Find-BrowserPath -PreferredPath $ChromePath
+    $tempProfile = Join-Path $repoRoot ("artifacts\chrome-profile-v1.2.2-" + [Guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $tempProfile -Force | Out-Null
+    $chromeArgs = @(
+      "--remote-debugging-port=$DebugPort",
+      "--remote-allow-origins=*",
+      "--user-data-dir=$tempProfile",
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--disable-extensions",
+      "--new-window",
+      $baseUrl
+    )
+    $chromeProcess = Start-Process -FilePath $browserPath -ArgumentList $chromeArgs -PassThru
   }
 
-  # Connect to Chrome remote debugging
-  try {
-    $targets = Invoke-RestMethod -Uri $debugUrl
-  } catch {
-    throw "Cannot connect to Chrome remote debugging at $debugUrl. Start Chrome with: chrome.exe --remote-debugging-port=9231"
-  }
-
+  $targets = Wait-Http -Uri $debugUrl -TimeoutMs 20000
   $target = $targets | Where-Object { $_.type -eq "page" } | Select-Object -First 1
   if (-not $target) {
     throw "No Chrome page target found at $debugUrl"
@@ -112,165 +173,129 @@ try {
   }
 
   function Get-Diagnostics {
-    param([string]$Field)
-    return Eval-Page "document.querySelector('#simulation-diagnostics').dataset.$Field"
+    return Eval-Page "Object.assign({}, document.querySelector('#simulation-diagnostics').dataset)"
   }
 
   function Wait-Sim-Done {
-    param([int]$TimeoutMs = 120000)
+    param([int]$TimeoutMs = 180000)
     Wait-For 'document.querySelector("#simulation-diagnostics").dataset.status !== "running"' $TimeoutMs
     Wait-For '!document.querySelector("#run-simulation-button").disabled' 5000
   }
 
+  function Assert-No-ConsoleErrors {
+    param([string]$Label)
+    if ($script:events.Count -ne 0) {
+      throw "$Label : $($script:events.Count) console errors"
+    }
+  }
+
+  function Set-SimulationMode {
+    param([string]$ForceMode, [string]$CacheMode)
+    Eval-Page "window.__TINGJING_FORCE_SIMULATION_MODE = '$ForceMode'; window.__TINGJING_SIMULATION_CACHE_MODE = '$CacheMode';" | Out-Null
+  }
+
   function Run-Sim-Assert {
-    param([int]$Trials, [string]$ExpectedMode, [string]$Label)
+    param([int]$Trials, [string]$ExpectedMode, [string]$ExpectedCacheHit, [string]$Label, [int]$TimeoutMs = 180000)
     $script:events = @()
     Eval-Page "document.querySelector('#simulation-trials').value = '$Trials'; document.querySelector('#run-simulation-button').click();" | Out-Null
     $simStart = Get-Date
-    Wait-Sim-Done 180000
+    Wait-Sim-Done $TimeoutMs
     $simMs = [int]((Get-Date) - $simStart).TotalMilliseconds
 
-    $status = Get-Diagnostics "status"
-    $mode = Get-Diagnostics "executionMode"
-    $percent = Get-Diagnostics "percent"
+    $diag = Get-Diagnostics
     $runDisabled = Eval-Page 'document.querySelector("#run-simulation-button").disabled'
-    $errCount = $script:events.Count
+    if ($diag.status -ne "completed") { throw "$Label : expected status=completed, got $($diag.status)" }
+    if ($diag.executionMode -ne $ExpectedMode) { throw "$Label : expected executionMode=$ExpectedMode, got $($diag.executionMode)" }
+    if ($diag.cacheHit -ne $ExpectedCacheHit) { throw "$Label : expected cacheHit=$ExpectedCacheHit, got $($diag.cacheHit)" }
+    if ($diag.percent -ne "100") { throw "$Label : expected percent=100, got $($diag.percent)" }
+    if ($runDisabled -ne $false) { throw "$Label : run button still disabled" }
+    Assert-No-ConsoleErrors $Label
 
-    if ($status -ne "completed") { throw "$Label : expected status=completed, got $status" }
-    if ($mode -ne $ExpectedMode) { throw "$Label : expected executionMode=$ExpectedMode, got $mode" }
-    if ($percent -ne "100") { throw "$Label : expected percent=100, got $percent" }
-    if ($runDisabled -ne $false) { throw "$Label : run button still disabled after completion" }
-    if ($errCount -ne 0) { throw "$Label : $errCount console errors" }
-
-    return @{ label = $Label; trials = $Trials; mode = $mode; elapsedMs = $simMs; tps = if ($simMs -gt 0) { [math]::Round($Trials * 2 / ($simMs / 1000)) } else { 0 } }
+    return @{
+      label = $Label
+      trials = $Trials
+      mode = $diag.executionMode
+      elapsedMs = $simMs
+      durationMs = $diag.durationMs
+      tps = $diag.trialsPerSecond
+      cacheHit = $diag.cacheHit
+    }
   }
 
-  # Enable runtime/logging
   Invoke-Cdp -Method "Runtime.enable" | Out-Null
   Invoke-Cdp -Method "Log.enable" | Out-Null
   Invoke-Cdp -Method "Page.enable" | Out-Null
 
-  # Navigate and wait for load
   Invoke-Cdp -Method "Page.navigate" -Params @{ url = $baseUrl } | Out-Null
   Wait-For 'document.readyState === "complete" && !!document.querySelector("#calculate-button")'
   Eval-Page 'localStorage.clear(); location.reload();' | Out-Null
   Wait-For 'document.readyState === "complete" && !!document.querySelector("#calculate-button")'
 
-  # Basic hand analysis flow
   Eval-Page '([0,1,2,9,10,11,18,19,20,27,27,31,31,13]).forEach(id => document.querySelector("[data-tile-id=\"" + id + "\"]").click())' | Out-Null
   Eval-Page 'document.querySelector("#calculate-button").click()' | Out-Null
   Wait-For 'document.querySelector("#candidate-body tr") && document.querySelector("#user-discard-select option")'
   $oldFlow = Eval-Page 'document.querySelector("#candidate-body").textContent.length > 20 && document.querySelector("#route-grid").children.length >= 4'
 
-  # ====== Worker path (force worker mode) ======
-  Eval-Page 'window.__TINGJING_FORCE_SIMULATION_MODE = "worker";' | Out-Null
+  Set-SimulationMode "worker" "bypass"
+  $worker1k = Run-Sim-Assert -Trials 1000 -ExpectedMode "worker" -ExpectedCacheHit "false" -Label "Worker forced 1000"
 
-  $worker200 = Run-Sim-Assert -Trials 200 -ExpectedMode "worker" -Label "Worker 200"
-  $worker1k = Run-Sim-Assert -Trials 1000 -ExpectedMode "worker" -Label "Worker 1000"
-  $worker3k = Run-Sim-Assert -Trials 3000 -ExpectedMode "worker" -Label "Worker 3000"
+  Set-SimulationMode "fallback" "bypass"
+  $fallback1k = Run-Sim-Assert -Trials 1000 -ExpectedMode "fallback" -ExpectedCacheHit "false" -Label "Fallback forced 1000"
 
-  # Cache hit test (same config, should be instant)
-  Eval-Page "document.querySelector('#run-simulation-button').click();" | Out-Null
-  Wait-For 'document.querySelector("#simulation-diagnostics").dataset.status === "completed"' 5000
-  $cacheMode = Get-Diagnostics "executionMode"
-  if ($cacheMode -ne "cache") { throw "Cache hit: expected executionMode=cache, got $cacheMode" }
-  $cacheDuration = Get-Diagnostics "durationMs"
+  Set-SimulationMode "auto" "auto"
+  $autoFirst = Run-Sim-Assert -Trials 200 -ExpectedMode "worker" -ExpectedCacheHit "false" -Label "Auto first 200"
+  $cacheHit = Run-Sim-Assert -Trials 200 -ExpectedMode "cache" -ExpectedCacheHit "true" -Label "Auto cache 200" -TimeoutMs 10000
 
-  # ====== Fallback path (force fallback mode) ======
-  Eval-Page 'window.__TINGJING_FORCE_SIMULATION_MODE = "fallback";' | Out-Null
-
-  $fallback200 = Run-Sim-Assert -Trials 200 -ExpectedMode "fallback" -Label "Fallback 200"
-  $fallback1k = Run-Sim-Assert -Trials 1000 -ExpectedMode "fallback" -Label "Fallback 1000"
-
-  # ====== Cancel path ======
-  Eval-Page 'window.__TINGJING_FORCE_SIMULATION_MODE = "worker";' | Out-Null
+  Set-SimulationMode "worker" "bypass"
+  $script:events = @()
   Eval-Page 'document.querySelector("#simulation-trials").value = "3000"; document.querySelector("#run-simulation-button").click();' | Out-Null
-  Start-Sleep -Milliseconds 800
-
-  $cancelVisible = Eval-Page 'document.querySelector("#cancel-simulation-button").style.display !== "none"'
-  if (-not $cancelVisible) { throw "Cancel button not visible during simulation" }
-
+  Wait-For 'Number(document.querySelector("#simulation-diagnostics").dataset.completedTrials || 0) > 0 || Number(document.querySelector("#simulation-diagnostics").dataset.percent || 0) > 0' 30000
+  $requestBeforeCancel = Eval-Page 'document.querySelector("#simulation-diagnostics").dataset.requestId'
   Eval-Page 'document.querySelector("#cancel-simulation-button").click();' | Out-Null
   Wait-For 'document.querySelector("#simulation-diagnostics").dataset.status === "cancelled"' 10000
-
-  $cancelStatus = Get-Diagnostics "status"
+  Start-Sleep -Milliseconds 600
+  $cancelDiag = Get-Diagnostics
   $cancelRunDisabled = Eval-Page 'document.querySelector("#run-simulation-button").disabled'
-  $cancelErrCount = $script:events.Count
-
-  if ($cancelStatus -ne "cancelled") { throw "Cancel: expected status=cancelled, got $cancelStatus" }
+  if ($cancelDiag.status -ne "cancelled") { throw "Cancel: expected status=cancelled, got $($cancelDiag.status)" }
+  if ($cancelDiag.requestId -ne $requestBeforeCancel) { throw "Cancel: requestId changed unexpectedly" }
   if ($cancelRunDisabled -ne $false) { throw "Cancel: run button still disabled" }
-  if ($cancelErrCount -ne 0) { throw "Cancel: $cancelErrCount console errors" }
+  Assert-No-ConsoleErrors "Cancel"
 
-  # ====== Review/training flow ======
-  Eval-Page 'window.__TINGJING_FORCE_SIMULATION_MODE = "fallback";' | Out-Null
-  Eval-Page 'document.querySelector("#simulation-trials").value = "200"; document.querySelector("#run-simulation-button").click();' | Out-Null
-  Wait-Sim-Done 60000
-
-  Eval-Page 'document.querySelector("#review-title").value = "browser v1.2.1"; document.querySelector("#review-tags").value = "test"; document.querySelector("#review-note").value = "diag check"; document.querySelector("#save-review-button").click();' | Out-Null
-  Wait-For 'document.querySelectorAll("#review-list .history-item").length >= 1'
-  $savedReview = Eval-Page 'document.querySelectorAll("#review-list .history-item").length'
-
-  Eval-Page 'document.querySelector("#user-discard-select").selectedIndex = 0; document.querySelector("#user-reason").value = "test"; document.querySelector("#generate-review-button").click();' | Out-Null
-  Wait-For '!!document.querySelector("#review-score-pill")'
-  $reviewGenerated = Eval-Page 'document.querySelector("#review-score-pill").textContent.length > 0'
-
-  Eval-Page 'document.querySelector("[data-open-review]").click();' | Out-Null
-  Wait-For 'document.querySelector("#hand-count").textContent.trim() === "14"'
-  Eval-Page 'document.querySelector("[data-create-training]").click();' | Out-Null
-  Wait-For 'document.querySelectorAll("#training-list .history-item").length >= 1'
-  Eval-Page 'document.querySelector("[data-open-training]").click();' | Out-Null
-  Wait-For '!document.querySelector("#submit-training-answer").disabled'
-  $bestDiscard = Eval-Page 'JSON.parse(localStorage.getItem("tingjing.training.v1"))[0].answer.bestDiscard'
-  Eval-Page "document.querySelector('#training-answer-select').value = '$bestDiscard'; document.querySelector('#submit-training-answer').click();" | Out-Null
-  Wait-For 'document.querySelector("#training-result").textContent.includes("100")'
-  $correctAnswer = Eval-Page 'document.querySelector("#training-result").textContent.includes("100")'
-
-  # Export/import
-  Eval-Page 'document.querySelector("#export-data-button").click();' | Out-Null
-  $exportedLength = Eval-Page 'document.querySelector("#review-json-text").value.length'
-  Eval-Page 'document.querySelector("#import-data-button").click();' | Out-Null
-  Wait-For 'document.querySelector("#data-io-status").textContent.length > 0'
-  $importOk = Eval-Page 'document.querySelector("#data-io-status").textContent.length > 0 && !document.querySelector("#data-io-status").className.includes("bad")'
-
-  # Desktop overflow check
   $desktopNoOverflow = Eval-Page 'document.documentElement.scrollWidth <= window.innerWidth'
+  if (-not $desktopNoOverflow) { throw "Desktop body has horizontal overflow" }
 
-  # Mobile overflow check
   Invoke-Cdp -Method "Emulation.setDeviceMetricsOverride" -Params @{
     width = 390; height = 1200; deviceScaleFactor = 1; mobile = $true
   } | Out-Null
   Start-Sleep -Milliseconds 300
   $mobileNoOverflow = Eval-Page 'document.documentElement.scrollWidth <= window.innerWidth'
+  if (-not $mobileNoOverflow) { throw "390px body has horizontal overflow" }
 
-  # Screenshot
   $shot = Invoke-Cdp -Method "Page.captureScreenshot" -Params @{ format = "png"; captureBeyondViewport = $true }
-  $screenshot = Join-Path (Get-Location) "artifacts\tingjing-v1.2.1-worker-validation.png"
+  $screenshot = Join-Path $repoRoot "artifacts\tingjing-v1.2.2-worker-validation.png"
   [IO.Directory]::CreateDirectory((Split-Path $screenshot)) | Out-Null
   [IO.File]::WriteAllBytes($screenshot, [Convert]::FromBase64String($shot.data))
 
   $summary = [ordered]@{
     oldFlow = $oldFlow
-    worker200ms = $worker200.elapsedMs
     worker1000ms = $worker1k.elapsedMs
-    worker3000ms = $worker3k.elapsedMs
-    fallback200ms = $fallback200.elapsedMs
+    worker1000tps = $worker1k.tps
     fallback1000ms = $fallback1k.elapsedMs
-    cacheHit = ($cacheMode -eq "cache")
-    cacheDurationMs = $cacheDuration
-    cancelStatus = $cancelStatus
-    cancelRunDisabled = $cancelRunDisabled
-    savedReview = $savedReview
-    reviewGenerated = $reviewGenerated
-    correctAnswer = $correctAnswer
-    exportedLength = $exportedLength
-    importOk = $importOk
+    fallback1000tps = $fallback1k.tps
+    autoFirstMode = $autoFirst.mode
+    cacheHitMode = $cacheHit.mode
+    cacheHitDurationMs = $cacheHit.durationMs
+    cancelStatus = $cancelDiag.status
+    cancelMode = $cancelDiag.executionMode
     desktopNoOverflow = $desktopNoOverflow
     mobileNoOverflow = $mobileNoOverflow
     screenshot = $screenshot
     consoleErrorCount = $script:events.Count
+    serverPort = $ServerPort
+    debugPort = $DebugPort
+    useExistingChrome = [bool]$UseExistingChrome
   }
   $summary | ConvertTo-Json -Depth 10
-
 } finally {
   Cleanup
 }

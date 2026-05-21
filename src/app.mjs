@@ -686,7 +686,12 @@ async function runSimulation() {
       setPill(els.simulationStatusPill, "已取消", "warn");
       els.simulationSummary.className = "legality-card empty";
       els.simulationSummary.textContent = "模拟已取消。";
-      updateDiagnostics({ status: "cancelled", requestId });
+      updateDiagnostics({
+        status: "cancelled",
+        executionMode: result.executionMode || "",
+        cacheHit: false,
+        requestId,
+      });
     } else if (result.ok && result.result) {
       applySimulationResult(result.result);
       renderCandidates(state.lastAnalysis);
