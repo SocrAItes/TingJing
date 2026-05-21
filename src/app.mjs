@@ -9,14 +9,25 @@ import {
 } from "./mahjong/training.mjs";
 import {
   deleteReviewSnapshot,
+  deleteCustomRulePack,
   deleteTrainingQuestion,
   exportReviewData,
   importReviewData,
+  loadCustomRulePacks,
   loadReviewSnapshots,
   loadTrainingQuestions,
+  saveCustomRulePack,
   saveReviewSnapshot,
   saveTrainingQuestion,
 } from "./mahjong/storage.mjs";
+import {
+  DEFAULT_RULE_PACK_ID,
+  createCustomRulePack,
+  createRuleConfigFromPack,
+  getAllRulePacks,
+  getRulePackById,
+  validateRulePack,
+} from "./mahjong/rulePacks.mjs";
 import {
   DEFAULT_RULE_CONFIG,
   STRATEGY_LABELS,
@@ -72,6 +83,8 @@ const state = {
   handCounts: createEmptyCounts(),
   tableState: createEmptyTableState(),
   rules: mergeRuleConfig(DEFAULT_RULE_CONFIG),
+  activeRulePackId: DEFAULT_RULE_PACK_ID,
+  customRulePacks: [],
   inputTarget: "hand",
   meldDraft: [],
   lastAnalysis: null,
@@ -161,10 +174,18 @@ const els = {
   importDataButton: document.querySelector("#import-data-button"),
   reviewJsonText: document.querySelector("#review-json-text"),
   dataIoStatus: document.querySelector("#data-io-status"),
+  rulePackSelect: document.querySelector("#rule-pack-select"),
+  rulePackSummary: document.querySelector("#rule-pack-summary"),
+  customRuleLabel: document.querySelector("#custom-rule-label"),
+  customRuleDescription: document.querySelector("#custom-rule-description"),
+  saveRulePackButton: document.querySelector("#save-rule-pack-button"),
+  deleteRulePackButton: document.querySelector("#delete-rule-pack-button"),
+  rulePackStatus: document.querySelector("#rule-pack-status"),
   allowChicken: document.querySelector("#allow-chicken"),
   allowSevenPairs: document.querySelector("#allow-seven-pairs"),
   allowThirteen: document.querySelector("#allow-thirteen"),
   quadAsPairs: document.querySelector("#quad-as-pairs"),
+  selfDrawAddsFan: document.querySelector("#self-draw-adds-fan"),
   concealedAddsFan: document.querySelector("#concealed-adds-fan"),
   minFan: document.querySelector("#min-fan"),
 };
@@ -172,12 +193,14 @@ const els = {
 function init() {
   state.reviews = loadReviewSnapshots();
   state.trainingQuestions = loadTrainingQuestions();
+  state.customRulePacks = loadCustomRulePacks();
   renderPalette();
   renderHand();
   renderTableState();
   renderMeldDraft();
   renderEmptyResult();
   renderReviewTraining();
+  renderRulePackControls();
 
   els.inputTarget.addEventListener("change", () => {
     state.inputTarget = els.inputTarget.value;
@@ -194,6 +217,9 @@ function init() {
   els.submitTrainingAnswer.addEventListener("click", submitTrainingAnswer);
   els.exportDataButton.addEventListener("click", exportReviewTrainingData);
   els.importDataButton.addEventListener("click", importReviewTrainingData);
+  els.rulePackSelect.addEventListener("change", selectRulePack);
+  els.saveRulePackButton.addEventListener("click", saveCurrentRulePack);
+  els.deleteRulePackButton.addEventListener("click", deleteSelectedRulePack);
   els.clearButton.addEventListener("click", clearHand);
   els.clearTableButton.addEventListener("click", clearTable);
   els.addMeldButton.addEventListener("click", addDraftMeld);
@@ -202,9 +228,12 @@ function init() {
     renderMeldDraft();
   });
 
-  [els.allowChicken, els.allowSevenPairs, els.allowThirteen, els.quadAsPairs, els.concealedAddsFan, els.minFan].forEach((control) => {
+  [els.allowChicken, els.allowSevenPairs, els.allowThirteen, els.quadAsPairs, els.selfDrawAddsFan, els.concealedAddsFan, els.minFan].forEach((control) => {
     control.addEventListener("change", () => {
       state.rules = readRules();
+      state.activeRulePackId = "manual";
+      resetSimulationForRuleChange();
+      renderRulePackControls();
       if (state.lastAnalysis) calculate();
     });
   });
@@ -216,20 +245,119 @@ function readRules() {
     allowSevenPairs: els.allowSevenPairs.checked,
     allowThirteenOrphans: els.allowThirteen.checked,
     sevenPairsAllowsQuadAsTwoPairs: els.quadAsPairs.checked,
+    selfDrawAddsFan: els.selfDrawAddsFan.checked,
     concealedAddsFan: els.concealedAddsFan.checked,
     minFan: Number(els.minFan.value),
   });
 }
 
-function writeRules(rules) {
+function writeRules(rules, rulePackId = state.activeRulePackId) {
   const next = mergeRuleConfig(rules);
   els.allowChicken.checked = next.allowChickenHand;
   els.allowSevenPairs.checked = next.allowSevenPairs;
   els.allowThirteen.checked = next.allowThirteenOrphans;
   els.quadAsPairs.checked = next.sevenPairsAllowsQuadAsTwoPairs;
+  els.selfDrawAddsFan.checked = next.selfDrawAddsFan;
   els.concealedAddsFan.checked = next.concealedAddsFan;
   els.minFan.value = String(next.minFan);
   state.rules = next;
+  state.activeRulePackId = rulePackId;
+  renderRulePackControls();
+}
+
+function renderRulePackControls() {
+  if (!els.rulePackSelect) return;
+  const packs = getAllRulePacks(state.customRulePacks);
+  const currentPack = getRulePackById(state.activeRulePackId, state.customRulePacks);
+  const isManual = !currentPack || state.activeRulePackId === "manual";
+  els.rulePackSelect.innerHTML = [
+    `<option value="manual"${isManual ? " selected" : ""}>当前手动配置</option>`,
+    ...packs.map(
+      (pack) =>
+        `<option value="${escapeHtml(pack.id)}"${pack.id === state.activeRulePackId ? " selected" : ""}>${escapeHtml(pack.label)}</option>`,
+    ),
+  ].join("");
+
+  const summaryRules = currentPack ? createRuleConfigFromPack(currentPack) : state.rules;
+  const validation = currentPack ? validateRulePack(currentPack) : { warnings: ["当前配置尚未保存为规则包。"] };
+  els.rulePackSummary.innerHTML = `
+    <strong>${escapeHtml(currentPack?.label ?? "当前手动配置")}</strong>
+    <span>${escapeHtml(currentPack?.description ?? "直接编辑下方规则开关后，可另存为自定义规则包。")}</span>
+    <div class="review-chips">
+      <span class="score-chip">最低 ${summaryRules.minFan} Fan</span>
+      <span class="score-chip">${summaryRules.allowChickenHand ? "允许鸡糊" : "禁用鸡糊"}</span>
+      <span class="score-chip">${summaryRules.allowSevenPairs ? "七对开" : "七对关"}</span>
+      <span class="score-chip">${summaryRules.allowThirteenOrphans ? "十三幺开" : "十三幺关"}</span>
+      <span class="score-chip">${summaryRules.selfDrawAddsFan ? "自摸加番" : "自摸不加番"}</span>
+      <span class="score-chip">${summaryRules.concealedAddsFan ? "门清加番" : "门清不加番"}</span>
+    </div>
+    ${(validation.warnings ?? []).map((warning) => `<span class="hint">${escapeHtml(warning)}</span>`).join("")}
+  `;
+  els.deleteRulePackButton.disabled = !currentPack || currentPack.category !== "custom";
+}
+
+function selectRulePack() {
+  const id = els.rulePackSelect.value;
+  if (id === "manual") {
+    state.activeRulePackId = "manual";
+    setRulePackStatus("当前为手动配置。", "neutral");
+    renderRulePackControls();
+    return;
+  }
+  const pack = getRulePackById(id, state.customRulePacks);
+  const validation = validateRulePack(pack);
+  if (!pack || !validation.isValid) {
+    setRulePackStatus(validation.errors.join(" ") || "规则包无效。", "bad");
+    return;
+  }
+  writeRules(createRuleConfigFromPack(pack), pack.id);
+  resetSimulationForRuleChange();
+  state.lastAnalysis = null;
+  renderEmptyResult();
+  setRulePackStatus(`已切换到 ${pack.label}。`, "good");
+  if (countTiles(state.handCounts) > 0) calculate();
+}
+
+function saveCurrentRulePack() {
+  const label = els.customRuleLabel.value.trim();
+  if (!label) {
+    setRulePackStatus("请先填写自定义规则包名称。", "bad");
+    return;
+  }
+  const pack = createCustomRulePack({
+    basePackId: state.activeRulePackId && state.activeRulePackId !== "manual" ? state.activeRulePackId : DEFAULT_RULE_PACK_ID,
+    label,
+    description: els.customRuleDescription.value.trim(),
+    overrides: state.rules,
+  });
+  const result = saveCustomRulePack(pack);
+  if (!result.ok) {
+    setRulePackStatus(result.error ?? "规则包保存失败。", "bad");
+    return;
+  }
+  state.customRulePacks = loadCustomRulePacks();
+  writeRules(pack.config, pack.id);
+  els.customRuleLabel.value = "";
+  els.customRuleDescription.value = "";
+  setRulePackStatus("自定义规则包已保存。", "good");
+}
+
+function deleteSelectedRulePack() {
+  const pack = getRulePackById(state.activeRulePackId, state.customRulePacks);
+  if (!pack || pack.category !== "custom") {
+    setRulePackStatus("只能删除自定义规则包。", "bad");
+    return;
+  }
+  const result = deleteCustomRulePack(pack.id);
+  if (!result.ok) {
+    setRulePackStatus(result.error ?? "规则包删除失败。", "bad");
+    return;
+  }
+  state.customRulePacks = loadCustomRulePacks();
+  const defaultPack = getRulePackById(DEFAULT_RULE_PACK_ID);
+  writeRules(createRuleConfigFromPack(defaultPack), defaultPack.id);
+  resetSimulationForRuleChange();
+  setRulePackStatus("自定义规则包已删除，已切回默认规则。", "neutral");
 }
 
 function readSimulationConfig() {
@@ -1135,6 +1263,15 @@ function setPill(el, text, tone) {
   el.className = `pill ${tone}`;
 }
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 function formatPercent(value) {
   return `${Math.round(Number(value ?? 0) * 1000) / 10}%`;
 }
@@ -1145,6 +1282,7 @@ function buildSnapshotFromCurrent(overrides = {}) {
     concealedHand: state.handCounts,
     selfMelds: getSelfMelds(),
     tableState: state.tableState,
+    rulePackId: state.activeRulePackId,
     ruleConfig: state.rules,
     simulationConfig: readSimulationConfig(),
     strategyResult: analysis,
@@ -1216,7 +1354,7 @@ function openReview(id) {
   if (!snapshot) return;
   state.handCounts = [...snapshot.state.concealedHand];
   state.tableState = snapshot.state.tableState;
-  writeRules(snapshot.state.ruleConfig);
+  writeRules(snapshot.state.ruleConfig, snapshot.state.rulePackId ?? "manual");
   state.lastComparison = snapshot.review?.score !== null ? snapshot.review : null;
   renderAllInputs();
   calculate();
@@ -1284,6 +1422,7 @@ function importReviewTrainingData() {
   const result = importReviewData(els.reviewJsonText.value);
   state.reviews = loadReviewSnapshots();
   state.trainingQuestions = loadTrainingQuestions();
+  state.customRulePacks = loadCustomRulePacks();
   const tone = result.ok ? "good" : "bad";
   setDataIoStatus(
     result.ok
@@ -1291,6 +1430,7 @@ function importReviewTrainingData() {
       : result.errors.join(" "),
     tone,
   );
+  renderRulePackControls();
   renderReviewTraining();
 }
 
@@ -1442,6 +1582,31 @@ function renderStaticTile(id) {
 function setReviewStatus(message, tone) {
   els.reviewSaveStatus.textContent = message;
   els.reviewSaveStatus.className = `pill ${tone}`;
+}
+
+function setRulePackStatus(message, tone) {
+  els.rulePackStatus.textContent = message;
+  els.rulePackStatus.className = `pill ${tone}`;
+}
+
+function resetSimulationForRuleChange() {
+  clearSimulationCache();
+  updateDiagnostics({
+    status: "idle",
+    executionMode: "",
+    completedTrials: 0,
+    totalTrials: 0,
+    percent: 0,
+    durationMs: 0,
+    trialsPerSecond: 0,
+    error: "",
+    fallbackReason: "",
+    cacheHit: false,
+    cacheMode: "auto",
+    requestId: "",
+  });
+  setPill(els.simulationStatusPill, "规则已变更", "neutral");
+  els.simulationMode.textContent = "";
 }
 
 function setDataIoStatus(message, tone) {

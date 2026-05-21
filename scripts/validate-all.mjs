@@ -16,6 +16,7 @@ const testFiles = [
   "tests/simulation.test.mjs",
   "tests/reviewTraining.test.mjs",
   "tests/performanceWorker.test.mjs",
+  "tests/rulePacks.test.mjs",
 ];
 
 const sourceFiles = [
@@ -40,6 +41,7 @@ const sourceFiles = [
   "src/mahjong/training.mjs",
   "src/mahjong/storage.mjs",
   "src/mahjong/cache.mjs",
+  "src/mahjong/rulePacks.mjs",
   "scripts/serve-static.mjs",
 ];
 

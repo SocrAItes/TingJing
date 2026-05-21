@@ -1,8 +1,14 @@
 import { REVIEW_SCHEMA_VERSION } from "./review.mjs";
 import { TRAINING_SCHEMA_VERSION } from "./training.mjs";
+import {
+  CUSTOM_RULE_PACK_LIMIT,
+  deserializeRulePacks,
+  validateRulePack,
+} from "./rulePacks.mjs";
 
 export const REVIEW_STORAGE_KEY = "tingjing.reviews.v1";
 export const TRAINING_STORAGE_KEY = "tingjing.training.v1";
+export const RULE_PACK_STORAGE_KEY = "tingjing.rulePacks.v1";
 export const REVIEW_LIMIT = 100;
 export const TRAINING_LIMIT = 200;
 export const EXPORT_SCHEMA_VERSION = 1;
@@ -57,7 +63,27 @@ export function clearTrainingQuestions(options = {}) {
   return clearCollection(TRAINING_STORAGE_KEY, options);
 }
 
-export function serializeReviewData({ reviews = [], trainingQuestions = [] } = {}) {
+export function saveCustomRulePack(rulePack, options = {}) {
+  const validation = validateRulePack({ ...rulePack, category: "custom" });
+  if (!validation.isValid) {
+    return { ok: false, error: validation.errors.join(" "), items: loadCustomRulePacks(options) };
+  }
+  return saveItem(RULE_PACK_STORAGE_KEY, validation.rulePack, CUSTOM_RULE_PACK_LIMIT, isValidCustomRulePack, options);
+}
+
+export function loadCustomRulePacks(options = {}) {
+  return loadCollection(RULE_PACK_STORAGE_KEY, options).items.filter(isValidCustomRulePack);
+}
+
+export function deleteCustomRulePack(id, options = {}) {
+  return deleteItem(RULE_PACK_STORAGE_KEY, id, options);
+}
+
+export function clearCustomRulePacks(options = {}) {
+  return clearCollection(RULE_PACK_STORAGE_KEY, options);
+}
+
+export function serializeReviewData({ reviews = [], trainingQuestions = [], customRulePacks = [] } = {}) {
   return JSON.stringify(
     {
       app: "TingJing",
@@ -65,6 +91,7 @@ export function serializeReviewData({ reviews = [], trainingQuestions = [] } = {
       exportedAt: new Date().toISOString(),
       reviews,
       trainingQuestions,
+      customRulePacks,
     },
     null,
     2,
@@ -92,6 +119,12 @@ export function deserializeReviewData(json) {
   const trainingQuestions = Array.isArray(data?.trainingQuestions)
     ? data.trainingQuestions.filter(isValidTrainingQuestion)
     : [];
+  const rulePackParse = deserializeRulePacks({
+    app: "TingJing",
+    schemaVersion: data?.schemaVersion,
+    customRulePacks: data?.customRulePacks ?? [],
+  });
+  const customRulePacks = rulePackParse.customRulePacks;
 
   const invalidReviewCount = Array.isArray(data?.reviews) ? data.reviews.length - reviews.length : 0;
   const invalidTrainingCount = Array.isArray(data?.trainingQuestions)
@@ -101,10 +134,11 @@ export function deserializeReviewData(json) {
   if (invalidTrainingCount > 0) errors.push(`${invalidTrainingCount} 道训练题无效，已跳过。`);
 
   return {
-    ok: errors.length === 0 || reviews.length > 0 || trainingQuestions.length > 0,
+    ok: errors.length === 0 || reviews.length > 0 || trainingQuestions.length > 0 || customRulePacks.length > 0,
     reviews,
     trainingQuestions,
-    errors,
+    customRulePacks,
+    errors: [...errors, ...rulePackParse.errors],
   };
 }
 
@@ -112,6 +146,7 @@ export function exportReviewData(options = {}) {
   return serializeReviewData({
     reviews: loadReviewSnapshots(options),
     trainingQuestions: loadTrainingQuestions(options),
+    customRulePacks: loadCustomRulePacks(options),
   });
 }
 
@@ -131,6 +166,7 @@ export function importReviewData(json, options = {}) {
   if (options.overwrite) {
     clearReviewSnapshots(options);
     clearTrainingQuestions(options);
+    clearCustomRulePacks(options);
   }
 
   const reviewMerge = mergeCollection(REVIEW_STORAGE_KEY, parsed.reviews, REVIEW_LIMIT, isValidReview, options);
@@ -141,13 +177,21 @@ export function importReviewData(json, options = {}) {
     isValidTrainingQuestion,
     options,
   );
+  const rulePackMerge = mergeCollection(
+    RULE_PACK_STORAGE_KEY,
+    parsed.customRulePacks ?? [],
+    CUSTOM_RULE_PACK_LIMIT,
+    isValidCustomRulePack,
+    options,
+  );
 
   return {
-    ok: reviewMerge.ok && trainingMerge.ok,
+    ok: reviewMerge.ok && trainingMerge.ok && rulePackMerge.ok,
     importedReviews: reviewMerge.imported,
     importedTrainingQuestions: trainingMerge.imported,
-    skipped: reviewMerge.skipped + trainingMerge.skipped,
-    errors: [...errors, ...reviewMerge.errors, ...trainingMerge.errors],
+    importedRulePacks: rulePackMerge.imported,
+    skipped: reviewMerge.skipped + trainingMerge.skipped + rulePackMerge.skipped,
+    errors: [...errors, ...reviewMerge.errors, ...trainingMerge.errors, ...rulePackMerge.errors],
   };
 }
 
@@ -230,6 +274,11 @@ function isValidReview(item) {
 
 function isValidTrainingQuestion(item) {
   return Boolean(item?.id && item.schemaVersion === TRAINING_SCHEMA_VERSION && item.state && item.answer);
+}
+
+function isValidCustomRulePack(item) {
+  const validation = validateRulePack({ ...item, category: "custom" });
+  return validation.isValid;
 }
 
 function resolveStorage(storage) {

@@ -155,7 +155,28 @@
           <section class="rules-panel" aria-label="规则配置">
             <div class="panel-head compact">
               <h2>基础规则</h2>
-              <span class="pill neutral">flowers=false</span>
+              <span id="rule-pack-status" class="pill neutral">规则包</span>
+            </div>
+            <label class="select-row">
+              <span>规则包</span>
+              <select id="rule-pack-select">
+                <option value="manual">当前手动配置</option>
+              </select>
+            </label>
+            <div id="rule-pack-summary" class="legality-card empty">选择规则包后显示最低番、鸡糊、七对、十三幺、自摸和门清配置。</div>
+            <div class="review-form rule-pack-form">
+              <label class="select-row">
+                <span>自定义名称</span>
+                <input id="custom-rule-label" type="text" placeholder="例如：家规 1 Fan 训练" />
+              </label>
+              <label class="review-note-row">
+                <span>说明</span>
+                <textarea id="custom-rule-description" rows="2" placeholder="记录这套桌规的训练口径"></textarea>
+              </label>
+              <div class="action-row compact-actions">
+                <button id="save-rule-pack-button" class="text-action" type="button">另存为自定义规则包</button>
+                <button id="delete-rule-pack-button" class="text-action" type="button">删除自定义规则包</button>
+              </div>
             </div>
             <div class="rules-grid">
               <label class="toggle-row">
@@ -173,6 +194,10 @@
               <label class="toggle-row">
                 <input id="quad-as-pairs" type="checkbox" checked />
                 <span>四张算两对</span>
+              </label>
+              <label class="toggle-row">
+                <input id="self-draw-adds-fan" type="checkbox" />
+                <span>自摸加番</span>
               </label>
               <label class="toggle-row">
                 <input id="concealed-adds-fan" type="checkbox" />
