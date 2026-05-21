@@ -108,6 +108,95 @@ h2 {
   line-height: 1;
 }
 
+.product-workflow {
+  display: grid;
+  grid-template-columns: minmax(190px, 0.85fr) minmax(0, 1.3fr) minmax(260px, 1fr);
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.mode-card,
+.workflow-guide,
+.example-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(253, 254, 251, 0.88);
+  padding: 12px;
+  box-shadow: 0 10px 28px rgba(23, 33, 29, 0.08);
+}
+
+.mode-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mode-toggle button {
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-weight: 900;
+}
+
+.mode-toggle button.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #f7fbf8;
+}
+
+.workflow-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.workflow-guide strong {
+  color: var(--accent-strong);
+}
+
+.workflow-guide span {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.workflow-guide small {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  padding: 4px 9px;
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.workflow-guide.warn small {
+  color: var(--warning);
+}
+
+.workflow-guide.bad small {
+  color: var(--danger);
+}
+
+.example-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.example-card p {
+  grid-column: 1 / -1;
+  margin: 0;
+  line-height: 1.45;
+}
+
 .layout {
   display: grid;
   grid-template-columns: 420px minmax(0, 1fr);
@@ -155,6 +244,22 @@ h2 {
 
 .panel-head.compact {
   margin-bottom: 10px;
+}
+
+.section-toggle {
+  flex-shrink: 0;
+}
+
+.collapsible-section.is-collapsed > :not(.panel-head) {
+  display: none !important;
+}
+
+body[data-ui-mode="beginner"] .expert-only {
+  display: none !important;
+}
+
+body[data-ui-mode="beginner"] .route-card .score-row span:not(:first-child):not(:nth-child(2)) {
+  display: none;
 }
 
 .hint {
@@ -971,7 +1076,8 @@ tr:last-child td {
 
 @media (max-width: 900px) {
   .page-header,
-  .layout {
+  .layout,
+  .product-workflow {
     display: grid;
     grid-template-columns: 1fr;
   }
@@ -1017,8 +1123,16 @@ tr:last-child td {
 
   .summary-strip,
   .action-row,
-  .rules-grid {
+  .rules-grid,
+  .example-card,
+  .workflow-guide {
     grid-template-columns: 1fr;
+  }
+
+  .workflow-guide small {
+    grid-row: auto;
+    grid-column: auto;
+    justify-self: start;
   }
 
   .tile-group {

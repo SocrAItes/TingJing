@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>听境 TingJing | 性能优化 v1.2.1</title>
+    <title>听境 TingJing | 产品化 UI v1.4</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -11,7 +11,7 @@
       <header class="page-header">
         <div>
           <p class="eyebrow">港式/广东无花基础规则 Beta</p>
-          <h1>听境 TingJing v1.2.1</h1>
+          <h1>听境 TingJing v1.4</h1>
         </div>
         <div class="summary-strip" aria-label="当前牌局摘要">
           <div>
@@ -28,6 +28,28 @@
           </div>
         </div>
       </header>
+
+      <section class="product-workflow" aria-label="产品模式与引导">
+        <div class="mode-card">
+          <span class="eyebrow">使用模式</span>
+          <div class="mode-toggle" role="group" aria-label="切换显示模式">
+            <button id="ui-mode-beginner" type="button" data-ui-mode="beginner">新手模式</button>
+            <button id="ui-mode-expert" type="button" data-ui-mode="expert">专家模式</button>
+          </div>
+        </div>
+        <div id="workflow-guide" class="workflow-guide" data-guide-step="empty-hand">
+          <strong>先录入手牌</strong>
+          <span>请先录入 13 或 14 张暗手牌。</span>
+        </div>
+        <div class="example-card">
+          <label class="select-row">
+            <span>示例场景</span>
+            <select id="example-scenario-select"></select>
+          </label>
+          <button id="load-example-button" class="text-action" type="button">加载示例</button>
+          <p id="example-scenario-description" class="hint">选择一个典型场景快速体验。</p>
+        </div>
+      </section>
 
       <section class="layout">
         <section class="input-panel" aria-label="牌局输入">
@@ -66,7 +88,7 @@
             <div id="hand-rack" class="hand-rack empty">请选择暗手牌</div>
           </div>
 
-          <section class="table-panel" aria-label="牌桌状态">
+          <section class="table-panel collapsible-section" data-product-section="tableState" aria-label="牌桌状态">
             <div class="panel-head compact">
               <h2>牌桌状态</h2>
               <button id="clear-table-button" class="text-action" type="button">清空桌面</button>
@@ -164,7 +186,7 @@
               </select>
             </label>
             <div id="rule-pack-summary" class="legality-card empty">选择规则包后显示最低番、鸡糊、七对、十三幺、自摸和门清配置。</div>
-            <div class="review-form rule-pack-form">
+            <div class="review-form rule-pack-form expert-only">
               <label class="select-row">
                 <span>自定义名称</span>
                 <input id="custom-rule-label" type="text" placeholder="例如：家规 1 Fan 训练" />
@@ -178,7 +200,7 @@
                 <button id="delete-rule-pack-button" class="text-action" type="button">删除自定义规则包</button>
               </div>
             </div>
-            <div class="rules-grid">
+            <div class="rules-grid expert-only">
               <label class="toggle-row">
                 <input id="allow-chicken" type="checkbox" checked />
                 <span>允许鸡糊</span>
@@ -276,7 +298,7 @@
             <div id="wait-detail" class="wait-detail empty">听牌或候选弃牌进入听牌后，显示每张胡牌是否合法。</div>
           </section>
 
-          <section class="result-section" aria-label="蒙特卡洛模拟">
+          <section class="result-section collapsible-section" data-product-section="simulation" aria-label="蒙特卡洛模拟">
             <div class="panel-head compact">
               <h2>蒙特卡洛模拟</h2>
               <span id="simulation-status-pill" class="pill neutral">未运行</span>
@@ -324,7 +346,7 @@
             <div id="simulation-summary" class="legality-card empty">当前模拟为自家牌效抽样，不包含完整四家博弈和真实对手策略。先计算候选弃牌，再运行模拟。</div>
           </section>
 
-          <section class="result-section" aria-label="复盘保存">
+          <section class="result-section collapsible-section" data-product-section="reviewSave" aria-label="复盘保存">
             <div class="panel-head compact">
               <h2>复盘保存</h2>
               <span id="review-save-status" class="pill neutral">未保存</span>
@@ -370,7 +392,7 @@
             <div id="review-result" class="legality-card empty">选择实际弃牌并生成复盘后，这里会显示评分、差异、风险提醒和错过机会。</div>
           </section>
 
-          <section class="result-section" aria-label="复盘历史">
+          <section class="result-section collapsible-section" data-product-section="reviewHistory" aria-label="复盘历史">
             <div class="panel-head compact">
               <h2>复盘历史</h2>
               <span class="pill neutral">本地保存</span>
@@ -378,7 +400,7 @@
             <div id="review-list" class="history-list empty">还没有复盘。保存当前场景后会出现在这里。</div>
           </section>
 
-          <section class="result-section" aria-label="训练题库">
+          <section class="result-section collapsible-section" data-product-section="training" aria-label="训练题库">
             <div class="panel-head compact">
               <h2>训练题库</h2>
               <span class="pill neutral">复盘生成</span>
@@ -397,7 +419,7 @@
             <div id="training-result" class="legality-card empty">提交答案后显示解析。</div>
           </section>
 
-          <section class="result-section" aria-label="数据导入导出">
+          <section class="result-section collapsible-section" data-product-section="dataIo" aria-label="数据导入导出">
             <div class="panel-head compact">
               <h2>数据导入 / 导出</h2>
               <span id="data-io-status" class="pill neutral">未操作</span>
@@ -409,7 +431,7 @@
             <textarea id="review-json-text" class="json-box" rows="7" placeholder="导出的 JSON 会显示在这里，也可以粘贴 JSON 后导入。"></textarea>
           </section>
 
-          <section class="result-section">
+          <section class="result-section collapsible-section" data-product-section="candidates">
             <div class="panel-head compact">
               <h2>候选弃牌评分</h2>
               <span id="candidate-total" class="pill neutral">0 项</span>

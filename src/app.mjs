@@ -16,10 +16,24 @@ import {
   loadCustomRulePacks,
   loadReviewSnapshots,
   loadTrainingQuestions,
+  loadUiPreferences,
   saveCustomRulePack,
   saveReviewSnapshot,
   saveTrainingQuestion,
+  saveUiPreferences,
 } from "./mahjong/storage.mjs";
+import {
+  PRODUCT_UI_MODES,
+  getCollapsedSectionsForMode,
+  getGuideStep,
+  getProductModeConfig,
+  normalizeUiMode,
+} from "./mahjong/productMode.mjs";
+import {
+  getExampleScenarioById,
+  getExampleScenarios,
+  materializeExampleScenario,
+} from "./mahjong/exampleScenarios.mjs";
 import {
   DEFAULT_RULE_PACK_ID,
   createCustomRulePack,
@@ -85,6 +99,10 @@ const state = {
   rules: mergeRuleConfig(DEFAULT_RULE_CONFIG),
   activeRulePackId: DEFAULT_RULE_PACK_ID,
   customRulePacks: [],
+  uiMode: PRODUCT_UI_MODES.BEGINNER,
+  collapsedSections: new Set(getCollapsedSectionsForMode(PRODUCT_UI_MODES.BEGINNER)),
+  examples: getExampleScenarios(),
+  ruleChangedSinceCalculate: false,
   inputTarget: "hand",
   meldDraft: [],
   lastAnalysis: null,
@@ -174,6 +192,12 @@ const els = {
   importDataButton: document.querySelector("#import-data-button"),
   reviewJsonText: document.querySelector("#review-json-text"),
   dataIoStatus: document.querySelector("#data-io-status"),
+  uiModeBeginner: document.querySelector("#ui-mode-beginner"),
+  uiModeExpert: document.querySelector("#ui-mode-expert"),
+  workflowGuide: document.querySelector("#workflow-guide"),
+  exampleScenarioSelect: document.querySelector("#example-scenario-select"),
+  loadExampleButton: document.querySelector("#load-example-button"),
+  exampleScenarioDescription: document.querySelector("#example-scenario-description"),
   rulePackSelect: document.querySelector("#rule-pack-select"),
   rulePackSummary: document.querySelector("#rule-pack-summary"),
   customRuleLabel: document.querySelector("#custom-rule-label"),
@@ -191,9 +215,19 @@ const els = {
 };
 
 function init() {
+  const uiPreferences = loadUiPreferences();
+  state.uiMode = normalizeUiMode(uiPreferences.uiMode);
+  state.collapsedSections = new Set(
+    uiPreferences.collapsedSections.length
+      ? uiPreferences.collapsedSections
+      : getCollapsedSectionsForMode(state.uiMode),
+  );
+  if (uiPreferences.lastSelectedRulePackId) state.activeRulePackId = uiPreferences.lastSelectedRulePackId;
   state.reviews = loadReviewSnapshots();
   state.trainingQuestions = loadTrainingQuestions();
   state.customRulePacks = loadCustomRulePacks();
+  const rememberedPack = getRulePackById(state.activeRulePackId, state.customRulePacks);
+  if (rememberedPack) state.rules = createRuleConfigFromPack(rememberedPack);
   renderPalette();
   renderHand();
   renderTableState();
@@ -201,11 +235,17 @@ function init() {
   renderEmptyResult();
   renderReviewTraining();
   renderRulePackControls();
+  renderExampleControls();
+  renderProductMode();
 
   els.inputTarget.addEventListener("change", () => {
     state.inputTarget = els.inputTarget.value;
     renderPalette();
   });
+  els.uiModeBeginner.addEventListener("click", () => setUiMode(PRODUCT_UI_MODES.BEGINNER));
+  els.uiModeExpert.addEventListener("click", () => setUiMode(PRODUCT_UI_MODES.EXPERT));
+  els.exampleScenarioSelect.addEventListener("change", renderExampleControls);
+  els.loadExampleButton.addEventListener("click", loadSelectedExampleScenario);
   els.meldType.addEventListener("change", () => {
     els.kongType.disabled = els.meldType.value !== "kong";
   });
@@ -232,6 +272,7 @@ function init() {
     control.addEventListener("change", () => {
       state.rules = readRules();
       state.activeRulePackId = "manual";
+      persistUiPreferences();
       resetSimulationForRuleChange();
       renderRulePackControls();
       if (state.lastAnalysis) calculate();
@@ -262,7 +303,126 @@ function writeRules(rules, rulePackId = state.activeRulePackId) {
   els.minFan.value = String(next.minFan);
   state.rules = next;
   state.activeRulePackId = rulePackId;
+  persistUiPreferences();
   renderRulePackControls();
+}
+
+function setUiMode(mode) {
+  state.uiMode = normalizeUiMode(mode);
+  state.collapsedSections = new Set(getCollapsedSectionsForMode(state.uiMode));
+  persistUiPreferences();
+  renderProductMode();
+}
+
+function persistUiPreferences() {
+  saveUiPreferences({
+    uiMode: state.uiMode,
+    lastSelectedRulePackId: state.activeRulePackId,
+    collapsedSections: [...state.collapsedSections],
+  });
+}
+
+function renderProductMode() {
+  const config = getProductModeConfig(state.uiMode);
+  document.body.dataset.uiMode = config.id;
+  els.uiModeBeginner.classList.toggle("active", config.id === PRODUCT_UI_MODES.BEGINNER);
+  els.uiModeExpert.classList.toggle("active", config.id === PRODUCT_UI_MODES.EXPERT);
+  els.uiModeBeginner.setAttribute("aria-pressed", String(config.id === PRODUCT_UI_MODES.BEGINNER));
+  els.uiModeExpert.setAttribute("aria-pressed", String(config.id === PRODUCT_UI_MODES.EXPERT));
+
+  document.querySelectorAll("[data-product-section]").forEach((section) => {
+    const sectionId = section.dataset.productSection;
+    ensureSectionToggle(section, sectionId);
+    const collapsed = state.collapsedSections.has(sectionId);
+    section.classList.toggle("is-collapsed", collapsed);
+    const button = section.querySelector("[data-section-toggle]");
+    if (button) {
+      button.textContent = collapsed ? "展开" : "收起";
+      button.setAttribute("aria-expanded", String(!collapsed));
+    }
+  });
+
+  renderWorkflowGuide();
+}
+
+function ensureSectionToggle(section, sectionId) {
+  const head = section.querySelector(".panel-head");
+  if (!head || head.querySelector("[data-section-toggle]")) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "text-action section-toggle";
+  button.dataset.sectionToggle = sectionId;
+  button.addEventListener("click", () => {
+    if (state.collapsedSections.has(sectionId)) {
+      state.collapsedSections.delete(sectionId);
+    } else {
+      state.collapsedSections.add(sectionId);
+    }
+    persistUiPreferences();
+    renderProductMode();
+  });
+  head.append(button);
+}
+
+function renderWorkflowGuide() {
+  const waitAnalysis =
+    state.lastAnalysis?.current?.waitAnalysis ??
+    state.lastAnalysis?.routes?.[STRATEGY_MODES.BALANCED]?.candidate?.waitAnalysis ??
+    null;
+  const guide = getGuideStep({
+    handCounts: state.handCounts,
+    readyTileCount: getReadyHandTiles(),
+    winningTileCount: getMaxHandTiles(),
+    hasAnalysis: Boolean(state.lastAnalysis?.ok),
+    hasRecommendation: Boolean(state.lastAnalysis?.candidates?.length),
+    hasLegalWaits: (waitAnalysis?.legalWaitCount ?? 0) > 0,
+    simulationStatus: els.simulationDiagnostics?.dataset.status ?? "idle",
+    ruleChanged: state.ruleChangedSinceCalculate,
+  });
+  els.workflowGuide.className = `workflow-guide ${guide.tone}`;
+  els.workflowGuide.dataset.guideStep = guide.id;
+  els.workflowGuide.innerHTML = `
+    <strong>${escapeHtml(guide.title)}</strong>
+    <span>${escapeHtml(guide.message)}</span>
+    <small>${escapeHtml(guide.actionLabel)}</small>
+  `;
+}
+
+function renderExampleControls() {
+  const currentId = els.exampleScenarioSelect.value || state.examples[0]?.id;
+  els.exampleScenarioSelect.innerHTML = state.examples
+    .map((scenario) => `<option value="${escapeHtml(scenario.id)}">${escapeHtml(scenario.label)}</option>`)
+    .join("");
+  const selected = getExampleScenarioById(currentId) ?? state.examples[0];
+  if (selected) {
+    els.exampleScenarioSelect.value = selected.id;
+    els.exampleScenarioDescription.textContent = selected.description;
+  }
+}
+
+function loadSelectedExampleScenario() {
+  const selected = getExampleScenarioById(els.exampleScenarioSelect.value);
+  if (!selected) return;
+  const scenario = materializeExampleScenario(selected);
+  const pack = getRulePackById(scenario.rulePackId, state.customRulePacks);
+  if (pack) writeRules(createRuleConfigFromPack(pack), pack.id);
+  state.handCounts = scenario.concealedCounts;
+  state.tableState = scenario.tableState;
+  state.inputTarget = "hand";
+  els.inputTarget.value = "hand";
+  if (scenario.selectedMode) {
+    els.userModeSelect.value = scenario.selectedMode;
+    els.simulationPolicy.value = scenario.selectedMode;
+  }
+  state.meldDraft = [];
+  state.lastAnalysis = null;
+  state.lastComparison = null;
+  resetSimulationForRuleChange();
+  state.ruleChangedSinceCalculate = false;
+  renderAllInputs();
+  calculate({ source: "example" });
+  setRulePackStatus(`已加载示例：${selected.label}`, "good");
+  renderProductMode();
 }
 
 function renderRulePackControls() {
@@ -300,6 +460,7 @@ function selectRulePack() {
   const id = els.rulePackSelect.value;
   if (id === "manual") {
     state.activeRulePackId = "manual";
+    persistUiPreferences();
     setRulePackStatus("当前为手动配置。", "neutral");
     renderRulePackControls();
     return;
@@ -683,11 +844,13 @@ function calculate(options = {}) {
     tableState: state.tableState,
   });
   state.lastAnalysis = analysis;
+  state.ruleChangedSinceCalculate = false;
   renderHand();
   renderTableState();
 
   if (!analysis.ok) {
     renderErrors(analysis.errors);
+    renderProductMode();
     return;
   }
 
@@ -705,6 +868,7 @@ function calculate(options = {}) {
   if (analysis.validation.total === getReadyHandTiles()) {
     els.recommendTitle.textContent = `${formatShanten(analysis.current.shanten)}，等待摸牌`;
     els.recommendCopy.textContent = "当前暗手张数处于听牌分析状态，已按副露和全局可见牌修正剩余胡牌张数。";
+    renderProductMode();
     return;
   }
 
@@ -713,6 +877,7 @@ function calculate(options = {}) {
     els.recommendTitle.textContent = `平衡建议打 ${balanced.discardLabel}`;
     els.recommendCopy.textContent = balanced.explanations[STRATEGY_MODES.BALANCED];
   }
+  renderProductMode();
 }
 
 function applySimulationResult(simulation) {
@@ -872,6 +1037,7 @@ async function runSimulation() {
       els.runSimulationButton.textContent = "运行模拟";
       els.cancelSimulationButton.style.display = "none";
       els.simulationProgress.style.display = "none";
+      renderProductMode();
     }
   }
 }
@@ -1215,6 +1381,7 @@ function renderErrors(errors) {
   renderCandidates({ candidates: [] });
   renderSimulationSummary(null);
   renderReviewTraining();
+  renderProductMode();
 }
 
 function renderEmptyResult() {
@@ -1247,6 +1414,7 @@ function renderEmptyResult() {
   renderCandidates({ candidates: [] });
   renderSimulationSummary(null);
   renderReviewTraining();
+  renderProductMode();
 }
 
 function riskTone(level) {
@@ -1590,6 +1758,7 @@ function setRulePackStatus(message, tone) {
 }
 
 function resetSimulationForRuleChange() {
+  state.ruleChangedSinceCalculate = true;
   clearSimulationCache();
   updateDiagnostics({
     status: "idle",
@@ -1607,6 +1776,7 @@ function resetSimulationForRuleChange() {
   });
   setPill(els.simulationStatusPill, "规则已变更", "neutral");
   els.simulationMode.textContent = "";
+  renderProductMode();
 }
 
 function setDataIoStatus(message, tone) {

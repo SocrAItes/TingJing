@@ -1,5 +1,6 @@
 import { REVIEW_SCHEMA_VERSION } from "./review.mjs";
 import { TRAINING_SCHEMA_VERSION } from "./training.mjs";
+import { DEFAULT_UI_MODE, normalizeUiMode } from "./productMode.mjs";
 import {
   CUSTOM_RULE_PACK_LIMIT,
   deserializeRulePacks,
@@ -9,6 +10,7 @@ import {
 export const REVIEW_STORAGE_KEY = "tingjing.reviews.v1";
 export const TRAINING_STORAGE_KEY = "tingjing.training.v1";
 export const RULE_PACK_STORAGE_KEY = "tingjing.rulePacks.v1";
+export const UI_PREFERENCES_STORAGE_KEY = "tingjing.uiPreferences.v1";
 export const REVIEW_LIMIT = 100;
 export const TRAINING_LIMIT = 200;
 export const EXPORT_SCHEMA_VERSION = 1;
@@ -81,6 +83,29 @@ export function deleteCustomRulePack(id, options = {}) {
 
 export function clearCustomRulePacks(options = {}) {
   return clearCollection(RULE_PACK_STORAGE_KEY, options);
+}
+
+export function saveUiPreferences(preferences = {}, options = {}) {
+  const storage = resolveStorage(options.storage);
+  if (!storage) return { ok: false, error: "localStorage 不可用。" };
+  const normalized = normalizeUiPreferences(preferences);
+  try {
+    storage.setItem(UI_PREFERENCES_STORAGE_KEY, JSON.stringify(normalized));
+    return { ok: true, preferences: normalized };
+  } catch (error) {
+    return { ok: false, error: error.message, preferences: normalized };
+  }
+}
+
+export function loadUiPreferences(options = {}) {
+  const storage = resolveStorage(options.storage);
+  if (!storage) return normalizeUiPreferences();
+  try {
+    const raw = storage.getItem(UI_PREFERENCES_STORAGE_KEY);
+    return normalizeUiPreferences(raw ? JSON.parse(raw) : {});
+  } catch {
+    return normalizeUiPreferences();
+  }
 }
 
 export function serializeReviewData({ reviews = [], trainingQuestions = [], customRulePacks = [] } = {}) {
@@ -279,6 +304,18 @@ function isValidTrainingQuestion(item) {
 function isValidCustomRulePack(item) {
   const validation = validateRulePack({ ...item, category: "custom" });
   return validation.isValid;
+}
+
+function normalizeUiPreferences(preferences = {}) {
+  return {
+    uiMode: normalizeUiMode(preferences.uiMode ?? DEFAULT_UI_MODE),
+    lastSelectedRulePackId: typeof preferences.lastSelectedRulePackId === "string"
+      ? preferences.lastSelectedRulePackId
+      : null,
+    collapsedSections: Array.isArray(preferences.collapsedSections)
+      ? [...new Set(preferences.collapsedSections.filter((item) => typeof item === "string"))]
+      : [],
+  };
 }
 
 function resolveStorage(storage) {

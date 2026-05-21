@@ -1,6 +1,6 @@
-# TingJing 麻将策略教练 v1.3
+# TingJing 麻将策略教练 v1.4
 
-当前阶段在 v1.2.2 异步模拟与浏览器验证基线基础上，新增规则包系统与多桌规切换能力。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
+当前阶段在 v1.3 规则包系统基础上，新增新手模式 / 专家模式、引导式步骤提示、示例场景和高级模块折叠。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
 
 ## 主链路
 
@@ -20,6 +20,13 @@
   - 自定义规则包保存、删除、导入与导出。
   - 复盘快照和训练题同时保存 `rulePackId` 与完整 `ruleConfig`，保证旧场景可复现。
   - 切换规则包后会清理模拟结果，避免复用旧规则下的缓存结论。
+- 产品化 UI（v1.4 新增）：
+  - 新手模式：默认聚焦规则包、手牌、推荐、原因、听牌/胡牌和主要风险。
+  - 专家模式：展开候选评分、模拟 EV、复盘训练、导入导出等完整高级能力。
+  - 引导式步骤提示：根据手牌张数、计算状态、听牌状态和规则变更提示下一步。
+  - 示例场景：鸡糊快攻、1 Fan 鸡糊不合法、混一色、防守高危牌、副露单吊。
+  - 高级模块折叠：桌面高级输入、模拟、复盘、训练、导入导出、候选表在新手模式默认收起。
+  - UI 模式和折叠状态可本地保存，localStorage 不可用时安全降级。
 - 牌桌状态、自己 / 三家弃牌、对手明牌与全局可见牌统计。
 - 安全牌 / 危险牌判断、现物 / 生张 / 熟张 / 中张 / 字牌风险。
 - 对手花色倾向、碰碰胡倾向、字牌倾向。
@@ -97,6 +104,14 @@ v1.3 的规则包是训练用规则配置集合，不声称覆盖完整地区计
 
 自定义规则包当前只开放轻量配置：允许鸡糊、最低番数、七对、十三幺、自摸加番、门清加番。暂不提供番值细节、包牌、花牌或完整地区规则编辑器。
 
+## 产品模式说明
+
+新手模式默认开启。它不会删除任何能力，只会把高级输入和指标默认收起，让用户先完成“录入手牌 -> 计算建议 -> 理解原因 -> 可选保存复盘”的主链路。
+
+专家模式保留完整信息密度：四路线评分、合法听口、危险度、候选表、蒙特卡洛 EV、复盘训练、数据导入导出和浏览器诊断仍可直接查看。
+
+内置示例场景用于快速体验不同规则口径下的推荐差异。加载示例会覆盖当前输入并自动计算，旧模拟结果会清空，避免用上一局的模拟结论解释新场景。
+
 ## 蒙特卡洛说明
 
 v1.0 起的蒙特卡洛模拟是自家牌效抽样，不是完整四家博弈模拟。
@@ -153,6 +168,7 @@ node tests/simulation.test.mjs
 node tests/reviewTraining.test.mjs
 node tests/performanceWorker.test.mjs
 node tests/rulePacks.test.mjs
+node tests/productMode.test.mjs
 
 node --check src/app.mjs
 node --check src/mahjong/engine.mjs
@@ -176,6 +192,8 @@ node --check src/mahjong/training.mjs
 node --check src/mahjong/storage.mjs
 node --check src/mahjong/cache.mjs
 node --check src/mahjong/rulePacks.mjs
+node --check src/mahjong/productMode.mjs
+node --check src/mahjong/exampleScenarios.mjs
 ```
 
 当前项目没有 `package.json`，没有 npm typecheck / lint / build 脚本可运行。
@@ -205,6 +223,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.3.ps1
 
 该脚本会验证内置规则包切换、鸡糊最低番数、十三幺开关、自定义规则包保存 / 删除、规则切换后的模拟结果失效、桌面端与 390px 小屏无 body 级横向溢出。
 
+产品化 UI 浏览器验证：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.4.ps1
+```
+
+该脚本会验证默认新手模式、专家模式切换、模式切换不清空手牌、示例加载、规则包联动、200 次模拟、复盘保存、训练题生成、导入导出入口和桌面 / 390px 小屏无 body 级横向溢出。
+
 ## 支持边界
 
 - 当前保存为本地浏览器存储，不支持云同步。
@@ -213,6 +239,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.3.ps1
 - 当前规则包为 Beta 训练配置，不等同于完整地区计分规则。
 - 自定义规则包暂不支持花牌、包牌、番值细节编辑或完整地区规则编辑。
 - 模拟缓存与策略分析必须基于实际 `ruleConfig`，切换规则包后旧模拟结果会失效。
+- v1.4 只调整产品化 UI 工作流，不改变核心麻将算法。
+- 示例场景用于训练和演示，会覆盖当前输入但不会修改复盘历史。
 - 七对 / 十三幺不支持已声明副露。
 - 暗杠不破坏门清，但作为已声明副露不参与七对 / 十三幺。
 - 暗手中未声明的四张相同牌，仍可按配置参与七对。
