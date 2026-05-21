@@ -735,6 +735,93 @@ body[data-ui-mode="beginner"] .route-card .score-row span:not(:first-child):not(
   align-items: center;
 }
 
+.image-input-panel {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.image-input-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(240px, 0.9fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.image-upload-card,
+.image-slot-controls {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.image-preview-frame {
+  position: relative;
+  display: grid;
+  min-height: 150px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  text-align: center;
+}
+
+.image-preview-frame img {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+}
+
+.image-preview-frame:not(.empty) span {
+  display: none;
+}
+
+.image-meta {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.image-slot-list {
+  display: grid;
+  gap: 8px;
+  max-height: 360px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.image-slot-row {
+  display: grid;
+  grid-template-columns: 54px minmax(120px, 1fr) minmax(120px, 1fr) minmax(90px, 0.8fr) auto auto;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.image-slot-row strong {
+  font-size: 13px;
+}
+
+.image-slot-row select {
+  min-width: 0;
+}
+
+.image-slot-row small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
 .empty,
 .empty-cell {
   color: var(--muted);
@@ -1102,6 +1189,14 @@ tr:last-child td {
     grid-template-columns: 1fr;
   }
 
+  .image-input-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .image-slot-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .history-item {
     grid-template-columns: 1fr;
   }
@@ -1146,6 +1241,7 @@ tr:last-child td {
   .meld-zone,
   .meld-controls,
   .meld-draft-line,
+  .image-slot-row,
   .simulation-controls,
   .review-form {
     grid-template-columns: 1fr;

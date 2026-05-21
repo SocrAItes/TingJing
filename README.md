@@ -1,6 +1,6 @@
-# TingJing 麻将策略教练 v1.4
+# TingJing 麻将策略教练 v1.5
 
-当前阶段在 v1.3 规则包系统基础上，新增新手模式 / 专家模式、引导式步骤提示、示例场景和高级模块折叠。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
+当前阶段在 v1.4 产品化 UI 基础上，新增图片录牌 Beta：用户可以上传本地手牌图片、生成牌槽、逐张人工校正牌面，并把校正结果应用到现有手牌 / 弃牌状态。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
 
 ## 主链路
 
@@ -27,6 +27,14 @@
   - 示例场景：鸡糊快攻、1 Fan 鸡糊不合法、混一色、防守高危牌、副露单吊。
   - 高级模块折叠：桌面高级输入、模拟、复盘、训练、导入导出、候选表在新手模式默认收起。
   - UI 模式和折叠状态可本地保存，localStorage 不可用时安全降级。
+- 图片录牌 Beta（v1.5 新增）：
+  - 本地图片上传与预览，不上传图片到外部服务。
+  - 支持 PNG / JPEG / WebP 文件校验，默认单张不超过 8MB。
+  - 支持横向手牌槽生成，适合 13 / 14 张手牌快速标注。
+  - 支持人工校正每个牌槽的牌面。
+  - 支持将图片标注结果替换或合并到当前暗手、自己弃牌、三家弃牌。
+  - 图片录入结果会进入规则包、策略推荐、模拟、复盘和训练主链路。
+  - 复盘保存的是校正后的牌局状态，不保存原图或图片 base64。
 - 牌桌状态、自己 / 三家弃牌、对手明牌与全局可见牌统计。
 - 安全牌 / 危险牌判断、现物 / 生张 / 熟张 / 中张 / 字牌风险。
 - 对手花色倾向、碰碰胡倾向、字牌倾向。
@@ -112,6 +120,20 @@ v1.3 的规则包是训练用规则配置集合，不声称覆盖完整地区计
 
 内置示例场景用于快速体验不同规则口径下的推荐差异。加载示例会覆盖当前输入并自动计算，旧模拟结果会清空，避免用上一局的模拟结论解释新场景。
 
+## 图片录牌 Beta 说明
+
+v1.5 的图片录牌是本地图片辅助录牌，不是完整自动 OCR。图片只在当前浏览器内用 `blob:` URL 预览，不会上传到外部服务，也不会写入 localStorage、复盘 JSON 或训练题 JSON。
+
+推荐流程：
+
+1. 上传一张手牌图片。
+2. 生成 13 或 14 个横向手牌槽。
+3. 逐张选择槽位对应的麻将牌。
+4. 应用到当前手牌或弃牌区域。
+5. 使用现有计算、模拟、复盘和训练功能继续分析。
+
+当前 Beta 不做透视矫正、复杂图像分割、自动牌面识别、摄像头实时识别或机器学习训练。副露图片目标已在数据结构中预留，页面上仍建议使用现有副露录入区手动添加吃 / 碰 / 杠。
+
 ## 蒙特卡洛说明
 
 v1.0 起的蒙特卡洛模拟是自家牌效抽样，不是完整四家博弈模拟。
@@ -169,6 +191,7 @@ node tests/reviewTraining.test.mjs
 node tests/performanceWorker.test.mjs
 node tests/rulePacks.test.mjs
 node tests/productMode.test.mjs
+node tests/imageInput.test.mjs
 
 node --check src/app.mjs
 node --check src/mahjong/engine.mjs
@@ -194,6 +217,8 @@ node --check src/mahjong/cache.mjs
 node --check src/mahjong/rulePacks.mjs
 node --check src/mahjong/productMode.mjs
 node --check src/mahjong/exampleScenarios.mjs
+node --check src/mahjong/imageInput.mjs
+node --check src/mahjong/tileCorrection.mjs
 ```
 
 当前项目没有 `package.json`，没有 npm typecheck / lint / build 脚本可运行。
@@ -231,6 +256,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.4.ps1
 
 该脚本会验证默认新手模式、专家模式切换、模式切换不清空手牌、示例加载、规则包联动、200 次模拟、复盘保存、训练题生成、导入导出入口和桌面 / 390px 小屏无 body 级横向溢出。
 
+图片录牌 Beta 浏览器验证：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.5.ps1
+```
+
+该脚本会验证图片录牌区域、构造本地测试图片、图片预览、14 个牌槽生成、人工校正、应用到当前手牌、自动计算、重复牌错误、模拟回归、复盘保存、训练题生成和桌面 / 390px 小屏无 body 级横向溢出。
+
 ## 支持边界
 
 - 当前保存为本地浏览器存储，不支持云同步。
@@ -240,6 +273,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.4.ps1
 - 自定义规则包暂不支持花牌、包牌、番值细节编辑或完整地区规则编辑。
 - 模拟缓存与策略分析必须基于实际 `ruleConfig`，切换规则包后旧模拟结果会失效。
 - v1.4 只调整产品化 UI 工作流，不改变核心麻将算法。
+- v1.5 是图片辅助录牌 Beta，不是完整自动 OCR。
+- v1.5 不上传图片到外部服务，不保存图片二进制或 base64 到本地存储。
+- v1.5 复盘保存校正后的牌局状态，不保存原图。
 - 示例场景用于训练和演示，会覆盖当前输入但不会修改复盘历史。
 - 七对 / 十三幺不支持已声明副露。
 - 暗杠不破坏门清，但作为已声明副露不参与七对 / 十三幺。
@@ -254,7 +290,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.4.ps1
 - 主线程 fallback 以试验批次为粒度分片，取消和进度回调在批次之间生效，不阻塞主线程。
 - 缓存 key 包含候选弃牌的 discardId、riskScore 和 legalWaitCount，不同风险值不会命中同一缓存。
 - 强制模式（force worker / force fallback）不读写缓存，避免污染验证结果。
-- v1.2 不包含摄像头识别 / OCR。
+- v1.5 不包含摄像头实时识别 / 机器学习模型 / 真实牌桌全自动识别。
 - v1.2 不包含云同步或账号系统。
 
 ## 未完成

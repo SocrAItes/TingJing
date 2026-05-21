@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>听境 TingJing | 产品化 UI v1.4</title>
+    <title>听境 TingJing | 图片录牌 Beta v1.5</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -11,7 +11,7 @@
       <header class="page-header">
         <div>
           <p class="eyebrow">港式/广东无花基础规则 Beta</p>
-          <h1>听境 TingJing v1.4</h1>
+          <h1>听境 TingJing v1.5</h1>
         </div>
         <div class="summary-strip" aria-label="当前牌局摘要">
           <div>
@@ -87,6 +87,63 @@
             </div>
             <div id="hand-rack" class="hand-rack empty">请选择暗手牌</div>
           </div>
+
+          <section class="image-input-panel collapsible-section" data-product-section="imageInput" aria-label="图片录牌 Beta">
+            <div class="panel-head compact">
+              <div>
+                <h2>图片录牌 Beta</h2>
+                <span class="hint">本地预览图片，手动校正牌面后应用到当前牌局。</span>
+              </div>
+              <span id="image-input-status" class="pill neutral">等待图片</span>
+            </div>
+            <div class="image-input-grid">
+              <div class="image-upload-card">
+                <label class="select-row">
+                  <span>上传图片</span>
+                  <input id="image-file-input" type="file" accept="image/png,image/jpeg,image/webp" />
+                </label>
+                <div id="image-preview-frame" class="image-preview-frame empty">
+                  <span>图片只在浏览器本地预览，不上传、不保存原图。</span>
+                  <img id="image-preview" alt="手牌图片预览" hidden />
+                </div>
+                <div id="image-meta" class="image-meta empty">支持 PNG / JPEG / WebP，单张不超过 8MB。</div>
+              </div>
+              <div class="image-slot-controls">
+                <label class="select-row">
+                  <span>槽位数量</span>
+                  <select id="image-slot-count">
+                    <option value="13">13 张</option>
+                    <option value="14" selected>14 张</option>
+                  </select>
+                </label>
+                <label class="select-row expert-only">
+                  <span>应用目标</span>
+                  <select id="image-slot-target">
+                    <option value="concealedHand">我的暗手</option>
+                    <option value="myDiscards">我的弃牌</option>
+                    <option value="leftDiscards">上家弃牌</option>
+                    <option value="oppositeDiscards">对家弃牌</option>
+                    <option value="rightDiscards">下家弃牌</option>
+                  </select>
+                </label>
+                <label class="select-row expert-only">
+                  <span>应用方式</span>
+                  <select id="image-apply-mode">
+                    <option value="replace" selected>替换目标区域</option>
+                    <option value="merge">合并到目标区域</option>
+                  </select>
+                </label>
+                <div class="action-row compact-actions">
+                  <button id="image-generate-slots-button" class="text-action" type="button">生成手牌槽</button>
+                  <button id="image-apply-button" class="primary-action" type="button">应用到当前手牌</button>
+                  <button id="image-clear-button" class="text-action" type="button">清空图片录入</button>
+                </div>
+                <p class="hint">当前不是完整自动 OCR，需要逐张校正牌面后再应用。</p>
+              </div>
+            </div>
+            <div id="image-input-errors" class="table-errors empty">上传图片后可生成 13 / 14 个横向牌槽。</div>
+            <div id="image-slot-list" class="image-slot-list empty">暂无牌槽。</div>
+          </section>
 
           <section class="table-panel collapsible-section" data-product-section="tableState" aria-label="牌桌状态">
             <div class="panel-head compact">

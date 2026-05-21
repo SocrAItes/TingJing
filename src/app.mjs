@@ -35,6 +35,18 @@ import {
   materializeExampleScenario,
 } from "./mahjong/exampleScenarios.mjs";
 import {
+  applyImageInputToGameState,
+  createImageInputState,
+  generateLinearTileSlots,
+  validateImageFileMeta,
+} from "./mahjong/imageInput.mjs";
+import {
+  clearSlotTile,
+  removeSlot,
+  setSlotTile,
+  validateAnnotatedSlots,
+} from "./mahjong/tileCorrection.mjs";
+import {
   DEFAULT_RULE_PACK_ID,
   createCustomRulePack,
   createRuleConfigFromPack,
@@ -102,6 +114,8 @@ const state = {
   uiMode: PRODUCT_UI_MODES.BEGINNER,
   collapsedSections: new Set(getCollapsedSectionsForMode(PRODUCT_UI_MODES.BEGINNER)),
   examples: getExampleScenarios(),
+  imageInput: null,
+  imagePreviewUrl: "",
   ruleChangedSinceCalculate: false,
   inputTarget: "hand",
   meldDraft: [],
@@ -198,6 +212,19 @@ const els = {
   exampleScenarioSelect: document.querySelector("#example-scenario-select"),
   loadExampleButton: document.querySelector("#load-example-button"),
   exampleScenarioDescription: document.querySelector("#example-scenario-description"),
+  imageFileInput: document.querySelector("#image-file-input"),
+  imagePreviewFrame: document.querySelector("#image-preview-frame"),
+  imagePreview: document.querySelector("#image-preview"),
+  imageMeta: document.querySelector("#image-meta"),
+  imageSlotCount: document.querySelector("#image-slot-count"),
+  imageSlotTarget: document.querySelector("#image-slot-target"),
+  imageApplyMode: document.querySelector("#image-apply-mode"),
+  imageGenerateSlotsButton: document.querySelector("#image-generate-slots-button"),
+  imageApplyButton: document.querySelector("#image-apply-button"),
+  imageClearButton: document.querySelector("#image-clear-button"),
+  imageInputStatus: document.querySelector("#image-input-status"),
+  imageInputErrors: document.querySelector("#image-input-errors"),
+  imageSlotList: document.querySelector("#image-slot-list"),
   rulePackSelect: document.querySelector("#rule-pack-select"),
   rulePackSummary: document.querySelector("#rule-pack-summary"),
   customRuleLabel: document.querySelector("#custom-rule-label"),
@@ -236,6 +263,7 @@ function init() {
   renderReviewTraining();
   renderRulePackControls();
   renderExampleControls();
+  renderImageInput();
   renderProductMode();
 
   els.inputTarget.addEventListener("change", () => {
@@ -246,6 +274,10 @@ function init() {
   els.uiModeExpert.addEventListener("click", () => setUiMode(PRODUCT_UI_MODES.EXPERT));
   els.exampleScenarioSelect.addEventListener("change", renderExampleControls);
   els.loadExampleButton.addEventListener("click", loadSelectedExampleScenario);
+  els.imageFileInput.addEventListener("change", handleImageFileChange);
+  els.imageGenerateSlotsButton.addEventListener("click", generateImageSlotsFromUi);
+  els.imageApplyButton.addEventListener("click", applyImageInputFromUi);
+  els.imageClearButton.addEventListener("click", clearImageInput);
   els.meldType.addEventListener("change", () => {
     els.kongType.disabled = els.meldType.value !== "kong";
   });
@@ -423,6 +455,279 @@ function loadSelectedExampleScenario() {
   calculate({ source: "example" });
   setRulePackStatus(`已加载示例：${selected.label}`, "good");
   renderProductMode();
+}
+
+async function handleImageFileChange() {
+  const file = els.imageFileInput.files?.[0];
+  if (!file) return;
+
+  if (state.imagePreviewUrl) URL.revokeObjectURL(state.imagePreviewUrl);
+  state.imagePreviewUrl = "";
+  state.imageInput = null;
+  renderImageInput();
+
+  const basicMeta = {
+    mimeType: file.type,
+    sizeBytes: file.size,
+    width: 1,
+    height: 1,
+  };
+  const basicValidation = validateImageFileMeta(basicMeta);
+  if (!basicValidation.isValid) {
+    state.imageInput = createImageInputState({
+      fileName: file.name,
+      imageMeta: basicMeta,
+      errors: basicValidation.errors,
+      warnings: basicValidation.warnings,
+    });
+    renderImageInput();
+    return;
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const dimensions = await readImageDimensions(objectUrl);
+    const meta = {
+      width: dimensions.width,
+      height: dimensions.height,
+      mimeType: file.type,
+      sizeBytes: file.size,
+    };
+    const validation = validateImageFileMeta(meta);
+    state.imagePreviewUrl = objectUrl;
+    state.imageInput = createImageInputState({
+      fileName: file.name,
+      imageMeta: meta,
+      errors: validation.errors,
+      warnings: validation.warnings,
+    });
+    renderImageInput();
+  } catch (error) {
+    URL.revokeObjectURL(objectUrl);
+    state.imageInput = createImageInputState({
+      fileName: file.name,
+      imageMeta: basicMeta,
+      errors: [`图片读取失败：${error.message || String(error)}`],
+    });
+    renderImageInput();
+  }
+}
+
+function readImageDimensions(src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
+    image.onerror = () => reject(new Error("浏览器无法解码该图片。"));
+    image.src = src;
+  });
+}
+
+function generateImageSlotsFromUi() {
+  const meta = state.imageInput?.imageMeta;
+  if (!meta?.width || !meta?.height) {
+    setImageInputStatus("请先上传图片。", "bad");
+    return;
+  }
+  const count = Number(els.imageSlotCount.value);
+  const margin = Math.max(10, Math.round(meta.width * 0.05));
+  const gap = Math.max(3, Math.round(meta.width * 0.006));
+  const availableWidth = Math.max(80, meta.width - margin * 2);
+  const tileWidth = Math.max(22, Math.floor((availableWidth - gap * (count - 1)) / count));
+  const tileHeight = Math.max(32, Math.min(Math.round(tileWidth * 1.45), Math.round(meta.height * 0.42)));
+  const startY = Math.max(0, Math.min(Math.round(meta.height * 0.58), meta.height - tileHeight - margin));
+  const result = generateLinearTileSlots({
+    imageWidth: meta.width,
+    imageHeight: meta.height,
+    count,
+    startX: margin,
+    startY,
+    tileWidth,
+    tileHeight,
+    gap,
+    target: els.imageSlotTarget.value,
+  });
+  state.imageInput = createImageInputState({
+    ...state.imageInput,
+    slots: result.slots,
+    errors: result.errors,
+    warnings: result.warnings,
+  });
+  renderImageInput();
+}
+
+function applyImageInputFromUi() {
+  if (!state.imageInput) {
+    setImageInputStatus("请先上传图片并校正牌槽。", "bad");
+    return;
+  }
+  const result = applyImageInputToGameState({
+    imageInput: state.imageInput,
+    currentState: {
+      concealedHand: state.handCounts,
+      selfMelds: getSelfMelds(),
+      tableState: state.tableState,
+    },
+    mode: els.imageApplyMode.value,
+  });
+  if (result.errors.length) {
+    renderImageInputMessages(result.errors, result.warnings, "bad");
+    setImageInputStatus("图片标注未应用", "bad");
+    return;
+  }
+
+  state.handCounts = result.nextState.concealedHand;
+  state.tableState = result.nextState.tableState;
+  state.lastAnalysis = null;
+  state.lastComparison = null;
+  resetSimulationForInputChange("图片录入已应用，旧模拟结果已清空。");
+  renderAllInputs();
+  renderImageInputMessages([], result.warnings, result.warnings.length ? "warn" : "good");
+  setImageInputStatus(`已应用 ${Object.values(result.appliedCounts).reduce((sum, count) => sum + count, 0)} 张`, "good");
+  calculate({ source: "imageInput" });
+}
+
+function clearImageInput() {
+  if (state.imagePreviewUrl) URL.revokeObjectURL(state.imagePreviewUrl);
+  state.imagePreviewUrl = "";
+  state.imageInput = null;
+  els.imageFileInput.value = "";
+  renderImageInput();
+}
+
+function renderImageInput() {
+  const imageInput = state.imageInput;
+  const meta = imageInput?.imageMeta;
+  const messages = [...(imageInput?.errors ?? []), ...(imageInput?.warnings ?? [])];
+
+  if (!imageInput) {
+    setImageInputStatus("等待图片", "neutral");
+    els.imagePreview.hidden = true;
+    els.imagePreview.removeAttribute("src");
+    els.imagePreviewFrame.classList.add("empty");
+    els.imageMeta.className = "image-meta empty";
+    els.imageMeta.textContent = "支持 PNG / JPEG / WebP，单张不超过 8MB。";
+    els.imageSlotList.className = "image-slot-list empty";
+    els.imageSlotList.textContent = "暂无牌槽。";
+    renderImageInputMessages([], [], "neutral");
+    return;
+  }
+
+  if (state.imagePreviewUrl) {
+    els.imagePreview.src = state.imagePreviewUrl;
+    els.imagePreview.hidden = false;
+    els.imagePreviewFrame.classList.remove("empty");
+  } else {
+    els.imagePreview.hidden = true;
+    els.imagePreviewFrame.classList.add("empty");
+  }
+
+  els.imageMeta.className = "image-meta";
+  els.imageMeta.textContent = `${imageInput.fileName || "未命名图片"} · ${meta?.width ?? 0}×${meta?.height ?? 0} · ${meta?.mimeType ?? "unknown"} · ${formatBytes(meta?.sizeBytes ?? 0)}`;
+  setImageInputStatus(imageInput.errors?.length ? "图片不可用" : imageInput.slots?.length ? `${imageInput.slots.length} 个槽位` : "图片已载入", imageInput.errors?.length ? "bad" : "good");
+  renderImageInputMessages(imageInput.errors ?? [], imageInput.warnings ?? [], imageInput.errors?.length ? "bad" : messages.length ? "warn" : "neutral");
+  renderImageSlots();
+}
+
+function renderImageSlots() {
+  const slots = state.imageInput?.slots ?? [];
+  if (!slots.length) {
+    els.imageSlotList.className = "image-slot-list empty";
+    els.imageSlotList.textContent = "暂无牌槽。";
+    return;
+  }
+
+  els.imageSlotList.className = "image-slot-list";
+  els.imageSlotList.innerHTML = slots.map((slot, index) => renderImageSlotRow(slot, index)).join("");
+  els.imageSlotList.querySelectorAll("[data-image-slot-tile]").forEach((select) => {
+    select.addEventListener("change", () => {
+      const result = select.value
+        ? setSlotTile(state.imageInput.slots, select.dataset.imageSlotTile, select.value)
+        : clearSlotTile(state.imageInput.slots, select.dataset.imageSlotTile);
+      state.imageInput = createImageInputState({ ...state.imageInput, slots: result.slots, errors: result.errors });
+      renderImageInput();
+    });
+  });
+  els.imageSlotList.querySelectorAll("[data-image-slot-target]").forEach((select) => {
+    select.addEventListener("change", () => {
+      state.imageInput = createImageInputState({
+        ...state.imageInput,
+        slots: state.imageInput.slots.map((slot) =>
+          slot.id === select.dataset.imageSlotTarget ? { ...slot, target: select.value } : slot,
+        ),
+      });
+      renderImageInput();
+    });
+  });
+  els.imageSlotList.querySelectorAll("[data-clear-image-slot]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const result = clearSlotTile(state.imageInput.slots, button.dataset.clearImageSlot);
+      state.imageInput = createImageInputState({ ...state.imageInput, slots: result.slots, errors: result.errors });
+      renderImageInput();
+    });
+  });
+  els.imageSlotList.querySelectorAll("[data-delete-image-slot]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const result = removeSlot(state.imageInput.slots, button.dataset.deleteImageSlot);
+      state.imageInput = createImageInputState({ ...state.imageInput, slots: result.slots, errors: result.errors });
+      renderImageInput();
+    });
+  });
+
+  const validation = validateAnnotatedSlots(slots);
+  if (!validation.isValid || validation.warnings.length) {
+    renderImageInputMessages(validation.errors, validation.warnings, validation.isValid ? "warn" : "bad");
+  }
+}
+
+function renderImageSlotRow(slot, index) {
+  return `
+    <div class="image-slot-row" data-slot-id="${escapeHtml(slot.id)}">
+      <strong>#${index + 1}</strong>
+      <select data-image-slot-tile="${escapeHtml(slot.id)}" aria-label="校正第 ${index + 1} 张牌">
+        <option value="">未填写</option>
+        ${TILE_TYPES.map(
+          (tile) => `<option value="${tile.short}"${slot.tile === tile.short ? " selected" : ""}>${tile.label}</option>`,
+        ).join("")}
+      </select>
+      <select class="expert-only" data-image-slot-target="${escapeHtml(slot.id)}" aria-label="第 ${index + 1} 张应用目标">
+        ${renderImageTargetOptions(slot.target)}
+      </select>
+      <small class="expert-only">${Math.round(slot.x)}, ${Math.round(slot.y)} · ${Math.round(slot.width)}×${Math.round(slot.height)}</small>
+      <button class="text-action" type="button" data-clear-image-slot="${escapeHtml(slot.id)}">清空</button>
+      <button class="text-action expert-only" type="button" data-delete-image-slot="${escapeHtml(slot.id)}">删除</button>
+    </div>
+  `;
+}
+
+function renderImageTargetOptions(currentTarget = "concealedHand") {
+  const options = [
+    ["concealedHand", "我的暗手"],
+    ["myDiscards", "我的弃牌"],
+    ["leftDiscards", "上家弃牌"],
+    ["oppositeDiscards", "对家弃牌"],
+    ["rightDiscards", "下家弃牌"],
+  ];
+  return options
+    .map(([value, label]) => `<option value="${value}"${currentTarget === value ? " selected" : ""}>${label}</option>`)
+    .join("");
+}
+
+function renderImageInputMessages(errors = [], warnings = [], tone = "neutral") {
+  const messages = [...errors, ...warnings];
+  els.imageInputErrors.className = `table-errors ${messages.length ? tone : "empty"}`;
+  els.imageInputErrors.textContent = messages.length
+    ? messages.join(" ")
+    : "上传图片后可生成 13 / 14 个横向牌槽。";
+}
+
+function setImageInputStatus(message, tone) {
+  setPill(els.imageInputStatus, message, tone);
+}
+
+function formatBytes(bytes) {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)}KB`;
+  return `${bytes}B`;
 }
 
 function renderRulePackControls() {
@@ -1776,6 +2081,30 @@ function resetSimulationForRuleChange() {
   });
   setPill(els.simulationStatusPill, "规则已变更", "neutral");
   els.simulationMode.textContent = "";
+  renderProductMode();
+}
+
+function resetSimulationForInputChange(message = "输入已变化，旧模拟结果已清空。") {
+  state.ruleChangedSinceCalculate = false;
+  clearSimulationCache();
+  updateDiagnostics({
+    status: "idle",
+    executionMode: "",
+    completedTrials: 0,
+    totalTrials: 0,
+    percent: 0,
+    durationMs: 0,
+    trialsPerSecond: 0,
+    error: "",
+    fallbackReason: "",
+    cacheHit: false,
+    cacheMode: "auto",
+    requestId: "",
+  });
+  setPill(els.simulationStatusPill, message, "neutral");
+  els.simulationMode.textContent = "";
+  els.simulationSummary.className = "legality-card empty";
+  els.simulationSummary.textContent = "当前输入已变化，旧模拟结果已清空。先计算候选弃牌，再运行模拟。";
   renderProductMode();
 }
 

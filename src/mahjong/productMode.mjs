@@ -7,6 +7,7 @@ export const PRODUCT_UI_MODES = Object.freeze({
 
 export const PRODUCT_SECTION_IDS = Object.freeze({
   TABLE_STATE: "tableState",
+  IMAGE_INPUT: "imageInput",
   SIMULATION: "simulation",
   REVIEW_SAVE: "reviewSave",
   REVIEW_HISTORY: "reviewHistory",
