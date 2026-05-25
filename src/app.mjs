@@ -40,12 +40,26 @@ import {
   generateLinearTileSlots,
   validateImageFileMeta,
 } from "./mahjong/imageInput.mjs";
+import { createFingerprintFromSlot } from "./mahjong/imageCanvasAdapter.mjs";
+import {
+  applyRecognitionResultsToSlots,
+  classifySlots,
+} from "./mahjong/imageRecognition.mjs";
 import {
   clearSlotTile,
   removeSlot,
   setSlotTile,
   validateAnnotatedSlots,
 } from "./mahjong/tileCorrection.mjs";
+import {
+  clearVisionTemplates,
+  createTemplateFromCorrectedSlot,
+  exportVisionTemplates,
+  getVisionTemplateStats,
+  importVisionTemplates,
+  loadVisionTemplates,
+  saveVisionTemplate,
+} from "./mahjong/visionTemplates.mjs";
 import {
   DEFAULT_RULE_PACK_ID,
   createCustomRulePack,
@@ -116,6 +130,8 @@ const state = {
   examples: getExampleScenarios(),
   imageInput: null,
   imagePreviewUrl: "",
+  visionTemplates: [],
+  recognitionResults: [],
   ruleChangedSinceCalculate: false,
   inputTarget: "hand",
   meldDraft: [],
@@ -225,6 +241,15 @@ const els = {
   imageInputStatus: document.querySelector("#image-input-status"),
   imageInputErrors: document.querySelector("#image-input-errors"),
   imageSlotList: document.querySelector("#image-slot-list"),
+  visionTemplateSummary: document.querySelector("#vision-template-summary"),
+  addAllTemplatesButton: document.querySelector("#add-all-templates-button"),
+  recognizeImageSlotsButton: document.querySelector("#recognize-image-slots-button"),
+  applyHighConfidenceButton: document.querySelector("#apply-high-confidence-button"),
+  clearVisionTemplatesButton: document.querySelector("#clear-vision-templates-button"),
+  exportVisionTemplatesButton: document.querySelector("#export-vision-templates-button"),
+  importVisionTemplatesButton: document.querySelector("#import-vision-templates-button"),
+  visionTemplateJson: document.querySelector("#vision-template-json"),
+  visionTemplateStatus: document.querySelector("#vision-template-status"),
   rulePackSelect: document.querySelector("#rule-pack-select"),
   rulePackSummary: document.querySelector("#rule-pack-summary"),
   customRuleLabel: document.querySelector("#custom-rule-label"),
@@ -253,6 +278,7 @@ function init() {
   state.reviews = loadReviewSnapshots();
   state.trainingQuestions = loadTrainingQuestions();
   state.customRulePacks = loadCustomRulePacks();
+  state.visionTemplates = loadVisionTemplates();
   const rememberedPack = getRulePackById(state.activeRulePackId, state.customRulePacks);
   if (rememberedPack) state.rules = createRuleConfigFromPack(rememberedPack);
   renderPalette();
@@ -278,6 +304,12 @@ function init() {
   els.imageGenerateSlotsButton.addEventListener("click", generateImageSlotsFromUi);
   els.imageApplyButton.addEventListener("click", applyImageInputFromUi);
   els.imageClearButton.addEventListener("click", clearImageInput);
+  els.addAllTemplatesButton?.addEventListener("click", addAllCorrectedSlotsToTemplates);
+  els.recognizeImageSlotsButton?.addEventListener("click", recognizeImageSlotsFromUi);
+  els.applyHighConfidenceButton?.addEventListener("click", applyHighConfidenceRecognition);
+  els.clearVisionTemplatesButton?.addEventListener("click", clearVisionTemplateLibrary);
+  els.exportVisionTemplatesButton?.addEventListener("click", exportVisionTemplateLibrary);
+  els.importVisionTemplatesButton?.addEventListener("click", importVisionTemplateLibrary);
   els.meldType.addEventListener("change", () => {
     els.kongType.disabled = els.meldType.value !== "kong";
   });
@@ -464,6 +496,7 @@ async function handleImageFileChange() {
   if (state.imagePreviewUrl) URL.revokeObjectURL(state.imagePreviewUrl);
   state.imagePreviewUrl = "";
   state.imageInput = null;
+  clearRecognitionPreview();
   renderImageInput();
 
   const basicMeta = {
@@ -522,6 +555,172 @@ function readImageDimensions(src) {
   });
 }
 
+function clearRecognitionPreview() {
+  state.recognitionResults = [];
+}
+
+function getRecognitionForSlot(slotId) {
+  return state.recognitionResults.find((result) => result.slotId === slotId) ?? null;
+}
+
+async function createFingerprintForSlot(slot) {
+  if (!els.imagePreview || els.imagePreview.hidden || !(els.imagePreview.naturalWidth || els.imagePreview.width)) {
+    return { ok: false, error: "图片尚未完成预览加载。" };
+  }
+  try {
+    const result = createFingerprintFromSlot({
+      imageElement: els.imagePreview,
+      slot,
+    });
+    if (result.errors?.length) return { ok: false, error: result.errors.join(" "), warnings: result.warnings ?? [] };
+    return { ok: true, fingerprint: result.fingerprint, warnings: result.warnings ?? [] };
+  } catch (error) {
+    return { ok: false, error: `无法读取该牌槽图像：${error.message || String(error)}` };
+  }
+}
+
+async function addImageSlotTemplate(slotId) {
+  const slot = state.imageInput?.slots?.find((item) => item.id === slotId);
+  if (!slot) {
+    setVisionTemplateStatus("找不到该牌槽。", "bad");
+    return;
+  }
+  if (!slot.tile) {
+    setVisionTemplateStatus("请先校正牌面，再加入模板库。", "bad");
+    return;
+  }
+  const fingerprintResult = await createFingerprintForSlot(slot);
+  if (!fingerprintResult.ok) {
+    setVisionTemplateStatus(fingerprintResult.error || "模板创建失败。", "bad");
+    return;
+  }
+  const template = createTemplateFromCorrectedSlot({
+    imageInput: state.imageInput,
+    slot,
+    fingerprint: fingerprintResult.fingerprint,
+  });
+  const saved = saveVisionTemplate(template);
+  state.visionTemplates = saved.templates ?? loadVisionTemplates();
+  renderVisionTemplateSummary();
+  setVisionTemplateStatus(
+    saved.ok ? `已学习 ${slot.tile} 模板。` : saved.error || "模板保存失败。",
+    saved.ok ? "good" : "bad",
+  );
+}
+
+async function addAllCorrectedSlotsToTemplates() {
+  const correctedSlots = (state.imageInput?.slots ?? []).filter((slot) => slot.tile);
+  if (!correctedSlots.length) {
+    setVisionTemplateStatus("没有已校正的牌槽可加入模板库。", "bad");
+    return;
+  }
+  let added = 0;
+  const errors = [];
+  for (const slot of correctedSlots) {
+    const fingerprintResult = await createFingerprintForSlot(slot);
+    if (!fingerprintResult.ok) {
+      errors.push(`#${slot.id}: ${fingerprintResult.error || "读取失败"}`);
+      continue;
+    }
+    const template = createTemplateFromCorrectedSlot({
+      imageInput: state.imageInput,
+      slot,
+      fingerprint: fingerprintResult.fingerprint,
+    });
+    const saved = saveVisionTemplate(template);
+    state.visionTemplates = saved.templates ?? loadVisionTemplates();
+    if (saved.ok) added += 1;
+    else errors.push(saved.error || `${slot.tile} 模板保存失败`);
+  }
+  renderVisionTemplateSummary();
+  setVisionTemplateStatus(
+    errors.length ? `已学习 ${added} 个模板，${errors.length} 个失败：${errors.slice(0, 2).join(" ")}` : `已学习 ${added} 个模板。`,
+    errors.length ? "warn" : "good",
+  );
+}
+
+async function recognizeImageSlotsFromUi() {
+  const slots = state.imageInput?.slots ?? [];
+  if (!slots.length) {
+    setVisionTemplateStatus("请先生成牌槽。", "bad");
+    return;
+  }
+  if (!state.visionTemplates.length) {
+    setVisionTemplateStatus("当前没有本地模板，请先手动校正几张牌并加入模板库。", "warn");
+    return;
+  }
+
+  const fingerprintsBySlotId = {};
+  const errors = [];
+  for (const slot of slots) {
+    const fingerprintResult = await createFingerprintForSlot(slot);
+    if (!fingerprintResult.ok) errors.push(`#${slot.id}: ${fingerprintResult.error || "读取失败"}`);
+    else fingerprintsBySlotId[slot.id] = fingerprintResult.fingerprint;
+  }
+
+  const recognition = classifySlots({
+    slots,
+    fingerprintsBySlotId,
+    templates: state.visionTemplates,
+  });
+  state.recognitionResults = recognition.results;
+  renderImageInput();
+  setVisionTemplateStatus(
+    errors.length
+      ? `识别完成，但 ${errors.length} 个槽位读取失败。`
+      : `识别完成：高置信度 ${recognition.results.filter((item) => item.confidenceLevel === "high").length} 个。`,
+    errors.length ? "warn" : "good",
+  );
+}
+
+function applyHighConfidenceRecognition() {
+  const slots = state.imageInput?.slots ?? [];
+  if (!slots.length || !state.recognitionResults.length) {
+    setVisionTemplateStatus("请先识别当前牌槽。", "bad");
+    return;
+  }
+  const result = applyRecognitionResultsToSlots({
+    slots,
+    recognitionResults: state.recognitionResults,
+    mode: "highOnly",
+  });
+  if (result.errors.length) {
+    renderImageInputMessages(result.errors, [], "bad");
+    setVisionTemplateStatus("高置信度结果未应用。", "bad");
+    return;
+  }
+  state.imageInput = createImageInputState({ ...state.imageInput, slots: result.slots });
+  renderImageInput();
+  setVisionTemplateStatus(`已应用 ${result.appliedCount} 个高置信度结果。`, result.appliedCount ? "good" : "warn");
+}
+
+function clearVisionTemplateLibrary() {
+  const result = clearVisionTemplates();
+  state.visionTemplates = [];
+  clearRecognitionPreview();
+  renderImageInput();
+  setVisionTemplateStatus(result.ok ? "本地模板库已清空。" : result.error || "模板库清空失败。", result.ok ? "good" : "bad");
+}
+
+function exportVisionTemplateLibrary() {
+  const json = exportVisionTemplates();
+  if (els.visionTemplateJson) els.visionTemplateJson.value = json;
+  setVisionTemplateStatus("模板库 JSON 已导出到文本框。", "good");
+}
+
+function importVisionTemplateLibrary() {
+  const json = els.visionTemplateJson?.value ?? "";
+  const result = importVisionTemplates(json);
+  state.visionTemplates = loadVisionTemplates();
+  renderVisionTemplateSummary();
+  setVisionTemplateStatus(
+    result.ok
+      ? `导入 ${result.imported} 个模板，跳过 ${result.skipped} 个。`
+      : `导入失败：${result.errors.join(" ")}`,
+    result.ok ? (result.errors.length ? "warn" : "good") : "bad",
+  );
+}
+
 function generateImageSlotsFromUi() {
   const meta = state.imageInput?.imageMeta;
   if (!meta?.width || !meta?.height) {
@@ -552,6 +751,7 @@ function generateImageSlotsFromUi() {
     errors: result.errors,
     warnings: result.warnings,
   });
+  clearRecognitionPreview();
   renderImageInput();
 }
 
@@ -590,6 +790,7 @@ function clearImageInput() {
   if (state.imagePreviewUrl) URL.revokeObjectURL(state.imagePreviewUrl);
   state.imagePreviewUrl = "";
   state.imageInput = null;
+  clearRecognitionPreview();
   els.imageFileInput.value = "";
   renderImageInput();
 }
@@ -609,11 +810,12 @@ function renderImageInput() {
     els.imageSlotList.className = "image-slot-list empty";
     els.imageSlotList.textContent = "暂无牌槽。";
     renderImageInputMessages([], [], "neutral");
+    renderVisionTemplateSummary();
     return;
   }
 
   if (state.imagePreviewUrl) {
-    els.imagePreview.src = state.imagePreviewUrl;
+    if (els.imagePreview.src !== state.imagePreviewUrl) els.imagePreview.src = state.imagePreviewUrl;
     els.imagePreview.hidden = false;
     els.imagePreviewFrame.classList.remove("empty");
   } else {
@@ -626,6 +828,7 @@ function renderImageInput() {
   setImageInputStatus(imageInput.errors?.length ? "图片不可用" : imageInput.slots?.length ? `${imageInput.slots.length} 个槽位` : "图片已载入", imageInput.errors?.length ? "bad" : "good");
   renderImageInputMessages(imageInput.errors ?? [], imageInput.warnings ?? [], imageInput.errors?.length ? "bad" : messages.length ? "warn" : "neutral");
   renderImageSlots();
+  renderVisionTemplateSummary();
 }
 
 function renderImageSlots() {
@@ -644,6 +847,7 @@ function renderImageSlots() {
         ? setSlotTile(state.imageInput.slots, select.dataset.imageSlotTile, select.value)
         : clearSlotTile(state.imageInput.slots, select.dataset.imageSlotTile);
       state.imageInput = createImageInputState({ ...state.imageInput, slots: result.slots, errors: result.errors });
+      clearRecognitionPreview();
       renderImageInput();
     });
   });
@@ -655,6 +859,7 @@ function renderImageSlots() {
           slot.id === select.dataset.imageSlotTarget ? { ...slot, target: select.value } : slot,
         ),
       });
+      clearRecognitionPreview();
       renderImageInput();
     });
   });
@@ -662,6 +867,7 @@ function renderImageSlots() {
     button.addEventListener("click", () => {
       const result = clearSlotTile(state.imageInput.slots, button.dataset.clearImageSlot);
       state.imageInput = createImageInputState({ ...state.imageInput, slots: result.slots, errors: result.errors });
+      clearRecognitionPreview();
       renderImageInput();
     });
   });
@@ -669,8 +875,12 @@ function renderImageSlots() {
     button.addEventListener("click", () => {
       const result = removeSlot(state.imageInput.slots, button.dataset.deleteImageSlot);
       state.imageInput = createImageInputState({ ...state.imageInput, slots: result.slots, errors: result.errors });
+      clearRecognitionPreview();
       renderImageInput();
     });
+  });
+  els.imageSlotList.querySelectorAll("[data-add-template-slot]").forEach((button) => {
+    button.addEventListener("click", () => addImageSlotTemplate(button.dataset.addTemplateSlot));
   });
 
   const validation = validateAnnotatedSlots(slots);
@@ -680,6 +890,11 @@ function renderImageSlots() {
 }
 
 function renderImageSlotRow(slot, index) {
+  const recognition = getRecognitionForSlot(slot.id);
+  const recognitionClass = recognition ? ` confidence-${recognition.confidenceLevel}` : "";
+  const recognitionText = recognition
+    ? `${recognition.bestTile || "未识别"} · ${Math.round((recognition.confidence ?? 0) * 100)}%${recognition.needsReview ? " · 待确认" : ""}`
+    : "未识别";
   return `
     <div class="image-slot-row" data-slot-id="${escapeHtml(slot.id)}">
       <strong>#${index + 1}</strong>
@@ -692,7 +907,9 @@ function renderImageSlotRow(slot, index) {
       <select class="expert-only" data-image-slot-target="${escapeHtml(slot.id)}" aria-label="第 ${index + 1} 张应用目标">
         ${renderImageTargetOptions(slot.target)}
       </select>
+      <span class="recognition-chip${recognitionClass}" title="${escapeHtml(recognition?.explanation ?? "尚未识别")}">${escapeHtml(recognitionText)}</span>
       <small class="expert-only">${Math.round(slot.x)}, ${Math.round(slot.y)} · ${Math.round(slot.width)}×${Math.round(slot.height)}</small>
+      <button class="text-action" type="button" data-add-template-slot="${escapeHtml(slot.id)}">加入模板</button>
       <button class="text-action" type="button" data-clear-image-slot="${escapeHtml(slot.id)}">清空</button>
       <button class="text-action expert-only" type="button" data-delete-image-slot="${escapeHtml(slot.id)}">删除</button>
     </div>
@@ -722,6 +939,18 @@ function renderImageInputMessages(errors = [], warnings = [], tone = "neutral") 
 
 function setImageInputStatus(message, tone) {
   setPill(els.imageInputStatus, message, tone);
+}
+
+function renderVisionTemplateSummary() {
+  if (!els.visionTemplateSummary) return;
+  const stats = getVisionTemplateStats(state.visionTemplates);
+  els.visionTemplateSummary.textContent = `本地模板：${stats.templateCount} 个，覆盖 ${stats.tileCoverageCount} 种牌。`;
+}
+
+function setVisionTemplateStatus(message, tone = "neutral") {
+  if (!els.visionTemplateStatus) return;
+  els.visionTemplateStatus.className = `table-errors ${tone}`;
+  els.visionTemplateStatus.textContent = message;
 }
 
 function formatBytes(bytes) {

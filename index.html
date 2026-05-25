@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>听境 TingJing | 图片录牌 Beta v1.5</title>
+    <title>听境 TingJing | 本地模板识别 Beta v1.6</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -92,7 +92,7 @@
             <div class="panel-head compact">
               <div>
                 <h2>图片录牌 Beta</h2>
-                <span class="hint">本地预览图片，手动校正牌面后应用到当前牌局。</span>
+                <span class="hint">本地预览图片，手动校正牌面；可用本机模板做半自动识别。</span>
               </div>
               <span id="image-input-status" class="pill neutral">等待图片</span>
             </div>
@@ -138,7 +138,24 @@
                   <button id="image-apply-button" class="primary-action" type="button">应用到当前手牌</button>
                   <button id="image-clear-button" class="text-action" type="button">清空图片录入</button>
                 </div>
-                <p class="hint">当前不是完整自动 OCR，需要逐张校正牌面后再应用。</p>
+                <div class="template-toolbar">
+                  <strong id="vision-template-summary">本地模板：0 个，覆盖 0 种牌。</strong>
+                  <div class="action-row compact-actions">
+                    <button id="add-all-templates-button" class="text-action" type="button">批量加入已校正牌槽</button>
+                    <button id="recognize-image-slots-button" class="primary-action" type="button">识别当前牌槽</button>
+                    <button id="apply-high-confidence-button" class="text-action" type="button">应用高置信度结果</button>
+                  </div>
+                </div>
+                <div class="template-io expert-only">
+                  <div class="action-row compact-actions">
+                    <button id="export-vision-templates-button" class="text-action" type="button">导出模板</button>
+                    <button id="import-vision-templates-button" class="text-action" type="button">导入模板</button>
+                    <button id="clear-vision-templates-button" class="text-action danger-action" type="button">清空模板</button>
+                  </div>
+                  <textarea id="vision-template-json" rows="4" placeholder="模板库 JSON；只包含小型 fingerprint，不包含原图。"></textarea>
+                </div>
+                <div id="vision-template-status" class="table-errors empty">当前为本地模板匹配 Beta，不上传图片，也不保存原图。</div>
+                <p class="hint">当前不是完整自动 OCR；低置信度结果必须人工确认。</p>
               </div>
             </div>
             <div id="image-input-errors" class="table-errors empty">上传图片后可生成 13 / 14 个横向牌槽。</div>

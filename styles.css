@@ -757,6 +757,25 @@ body[data-ui-mode="beginner"] .route-card .score-row span:not(:first-child):not(
   min-width: 0;
 }
 
+.template-toolbar,
+.template-io {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.template-toolbar strong {
+  font-size: 13px;
+}
+
+.template-io textarea {
+  width: 100%;
+  min-height: 88px;
+  resize: vertical;
+}
+
 .image-preview-frame {
   position: relative;
   display: grid;
@@ -798,7 +817,7 @@ body[data-ui-mode="beginner"] .route-card .score-row span:not(:first-child):not(
 
 .image-slot-row {
   display: grid;
-  grid-template-columns: 54px minmax(120px, 1fr) minmax(120px, 1fr) minmax(90px, 0.8fr) auto auto;
+  grid-template-columns: 54px minmax(105px, 0.9fr) minmax(105px, 0.8fr) minmax(118px, 0.9fr) minmax(84px, 0.65fr) auto auto auto;
   gap: 8px;
   align-items: center;
   min-width: 0;
@@ -820,6 +839,38 @@ body[data-ui-mode="beginner"] .route-card .score-row span:not(:first-child):not(
   color: var(--muted);
   font-size: 11px;
   font-weight: 800;
+}
+
+.recognition-chip {
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confidence-high {
+  border-color: rgba(39, 126, 86, 0.3);
+  color: #21704d;
+  background: rgba(39, 126, 86, 0.08);
+}
+
+.confidence-medium {
+  border-color: rgba(168, 111, 28, 0.3);
+  color: #8a5f18;
+  background: rgba(168, 111, 28, 0.08);
+}
+
+.confidence-low,
+.confidence-none {
+  border-color: rgba(167, 54, 54, 0.26);
+  color: #9a3d3d;
+  background: rgba(167, 54, 54, 0.07);
 }
 
 .empty,

@@ -19,6 +19,8 @@ const testFiles = [
   "tests/rulePacks.test.mjs",
   "tests/productMode.test.mjs",
   "tests/imageInput.test.mjs",
+  "tests/visionTemplates.test.mjs",
+  "tests/imageRecognition.test.mjs",
 ];
 
 const sourceFiles = [
@@ -48,6 +50,9 @@ const sourceFiles = [
   "src/mahjong/exampleScenarios.mjs",
   "src/mahjong/imageInput.mjs",
   "src/mahjong/tileCorrection.mjs",
+  "src/mahjong/visionTemplates.mjs",
+  "src/mahjong/imageRecognition.mjs",
+  "src/mahjong/imageCanvasAdapter.mjs",
   "scripts/serve-static.mjs",
 ];
 
