@@ -23,6 +23,25 @@ import {
   saveUiPreferences,
 } from "./mahjong/storage.mjs";
 import {
+  appendSessionEvent,
+  createSession,
+  createSessionEvent,
+  deleteSession,
+  exportSessions,
+  importSessions,
+  loadSessions,
+  saveSession,
+  undoSessionEvent,
+  redoSessionEvent,
+} from "./mahjong/sessionLog.mjs";
+import {
+  createReviewSnapshotFromSessionStep,
+  createTrainingQuestionFromSessionStep,
+  getCurrentSessionState,
+  rebuildStateAtEvent,
+} from "./mahjong/sessionReplay.mjs";
+import { analyzeSessionStats } from "./mahjong/sessionStats.mjs";
+import {
   PRODUCT_UI_MODES,
   getCollapsedSectionsForMode,
   getGuideStep,
@@ -94,6 +113,7 @@ import {
 } from "./mahjong/strategy.mjs";
 import {
   createEmptyTableState,
+  normalizeTableState,
   validateTableState,
 } from "./mahjong/table.mjs";
 import {
@@ -158,6 +178,9 @@ const state = {
   lastAnalysis: null,
   reviews: [],
   trainingQuestions: [],
+  sessions: [],
+  activeSession: null,
+  activeSessionStep: 0,
   activeQuestion: null,
   lastComparison: null,
   simulationRunning: false,
@@ -242,6 +265,25 @@ const els = {
   importDataButton: document.querySelector("#import-data-button"),
   reviewJsonText: document.querySelector("#review-json-text"),
   dataIoStatus: document.querySelector("#data-io-status"),
+  sessionStatus: document.querySelector("#session-status"),
+  sessionTitle: document.querySelector("#session-title"),
+  sessionSelect: document.querySelector("#session-select"),
+  newSessionButton: document.querySelector("#new-session-button"),
+  saveSessionButton: document.querySelector("#save-session-button"),
+  openSessionButton: document.querySelector("#open-session-button"),
+  deleteSessionButton: document.querySelector("#delete-session-button"),
+  exportSessionButton: document.querySelector("#export-session-button"),
+  importSessionButton: document.querySelector("#import-session-button"),
+  sessionJsonText: document.querySelector("#session-json-text"),
+  sessionActorSelect: document.querySelector("#session-actor-select"),
+  sessionTileSelect: document.querySelector("#session-tile-select"),
+  recordSelfDiscardButton: document.querySelector("#record-self-discard-button"),
+  recordOpponentDiscardButton: document.querySelector("#record-opponent-discard-button"),
+  recordAnalysisButton: document.querySelector("#record-analysis-button"),
+  undoSessionButton: document.querySelector("#undo-session-button"),
+  redoSessionButton: document.querySelector("#redo-session-button"),
+  sessionTimelineList: document.querySelector("#session-timeline-list"),
+  sessionStatsPanel: document.querySelector("#session-stats-panel"),
   uiModeBeginner: document.querySelector("#ui-mode-beginner"),
   uiModeExpert: document.querySelector("#ui-mode-expert"),
   workflowGuide: document.querySelector("#workflow-guide"),
@@ -309,6 +351,7 @@ function init() {
   if (uiPreferences.lastSelectedRulePackId) state.activeRulePackId = uiPreferences.lastSelectedRulePackId;
   state.reviews = loadReviewSnapshots();
   state.trainingQuestions = loadTrainingQuestions();
+  state.sessions = loadSessions();
   state.customRulePacks = loadCustomRulePacks();
   state.visionTemplates = loadVisionTemplates();
   const rememberedPack = getRulePackById(state.activeRulePackId, state.customRulePacks);
@@ -323,6 +366,8 @@ function init() {
   renderExampleControls();
   renderImageInput();
   renderCameraCapture();
+  ensureActiveSession();
+  renderSessionPanel();
   renderProductMode();
 
   els.inputTarget.addEventListener("change", () => {
@@ -360,6 +405,17 @@ function init() {
   els.submitTrainingAnswer.addEventListener("click", submitTrainingAnswer);
   els.exportDataButton.addEventListener("click", exportReviewTrainingData);
   els.importDataButton.addEventListener("click", importReviewTrainingData);
+  els.newSessionButton?.addEventListener("click", createNewSessionFromCurrent);
+  els.saveSessionButton?.addEventListener("click", saveActiveSession);
+  els.openSessionButton?.addEventListener("click", openSelectedSession);
+  els.deleteSessionButton?.addEventListener("click", deleteSelectedSession);
+  els.exportSessionButton?.addEventListener("click", exportSessionData);
+  els.importSessionButton?.addEventListener("click", importSessionData);
+  els.recordSelfDiscardButton?.addEventListener("click", recordSelfDiscardEvent);
+  els.recordOpponentDiscardButton?.addEventListener("click", recordOpponentDiscardEvent);
+  els.recordAnalysisButton?.addEventListener("click", recordAnalysisEvent);
+  els.undoSessionButton?.addEventListener("click", undoActiveSessionEvent);
+  els.redoSessionButton?.addEventListener("click", redoActiveSessionEvent);
   els.rulePackSelect.addEventListener("change", selectRulePack);
   els.saveRulePackButton.addEventListener("click", saveCurrentRulePack);
   els.deleteRulePackButton.addEventListener("click", deleteSelectedRulePack);
@@ -2206,6 +2262,432 @@ function buildSnapshotFromCurrent(overrides = {}) {
     tags: overrides.tags ?? els.reviewTags.value,
     note: overrides.note ?? els.reviewNote.value,
   });
+}
+
+function buildSessionStateFromCurrent() {
+  return {
+    concealedHand: [...state.handCounts],
+    selfMelds: getSelfMelds(),
+    tableState: state.tableState,
+    rulePackId: state.activeRulePackId,
+    ruleConfig: state.rules,
+  };
+}
+
+function ensureActiveSession() {
+  if (state.activeSession) return state.activeSession;
+  state.activeSession = createSession({
+    initialState: buildSessionStateFromCurrent(),
+    title: "练习局",
+    tags: ["训练"],
+  });
+  state.activeSessionStep = state.activeSession.events.length;
+  return state.activeSession;
+}
+
+function createNewSessionFromCurrent() {
+  state.activeSession = createSession({
+    initialState: buildSessionStateFromCurrent(),
+    title: els.sessionTitle?.value || "练习局",
+    tags: ["训练"],
+  });
+  state.activeSessionStep = 0;
+  setSessionStatus("已从当前局面新建牌局时间线。", "good");
+  renderSessionPanel();
+}
+
+function refreshActiveSessionInitialStateIfEmpty() {
+  ensureActiveSession();
+  if (state.activeSession.events.length === 0) {
+    state.activeSession = {
+      ...state.activeSession,
+      title: els.sessionTitle?.value || state.activeSession.title,
+      initialState: buildSessionStateFromCurrent(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+}
+
+function saveActiveSession() {
+  ensureActiveSession();
+  const sessionToSave = {
+    ...state.activeSession,
+    title: els.sessionTitle?.value || state.activeSession.title,
+    updatedAt: new Date().toISOString(),
+  };
+  const result = saveSession(sessionToSave);
+  if (!result.ok) {
+    setSessionStatus(result.error ?? "牌局保存失败。", "bad");
+    return;
+  }
+  state.activeSession = sessionToSave;
+  state.sessions = loadSessions();
+  setSessionStatus("牌局已保存到本地。", "good");
+  renderSessionPanel();
+}
+
+function persistActiveSessionQuietly() {
+  if (!state.activeSession) return;
+  saveSession(state.activeSession);
+  state.sessions = loadSessions();
+}
+
+function openSelectedSession() {
+  const id = els.sessionSelect?.value;
+  const session = state.sessions.find((item) => item.id === id);
+  if (!session) {
+    setSessionStatus("请选择一个已保存牌局。", "bad");
+    return;
+  }
+  state.activeSession = session;
+  state.activeSessionStep = session.events.length;
+  const replay = getCurrentSessionState(session);
+  if (replay.ok) applySessionStateToApp(replay.state);
+  setSessionStatus("牌局已打开。", replay.ok ? "good" : "bad");
+  renderSessionPanel();
+}
+
+function deleteSelectedSession() {
+  const id = els.sessionSelect?.value;
+  if (!id) return;
+  const result = deleteSession(id);
+  state.sessions = loadSessions();
+  if (state.activeSession?.id === id) {
+    state.activeSession = null;
+    ensureActiveSession();
+  }
+  setSessionStatus(result.ok ? "牌局已删除。" : result.error ?? "删除失败。", result.ok ? "neutral" : "bad");
+  renderSessionPanel();
+}
+
+function exportSessionData() {
+  els.sessionJsonText.value = exportSessions();
+  setSessionStatus("牌局 JSON 已导出。", "good");
+}
+
+function importSessionData() {
+  const result = importSessions(els.sessionJsonText.value);
+  state.sessions = loadSessions();
+  if (result.imported > 0 && !state.activeSession) state.activeSession = state.sessions[0] ?? null;
+  setSessionStatus(
+    result.ok
+      ? `导入 ${result.imported} 局，跳过 ${result.skipped} 项。${result.errors.join(" ")}`
+      : result.errors.join(" "),
+    result.ok ? "good" : "bad",
+  );
+  renderSessionPanel();
+}
+
+function recordSelfDiscardEvent() {
+  refreshActiveSessionInitialStateIfEmpty();
+  const tile = els.sessionTileSelect.value;
+  const event = createSessionEvent({
+    type: "discard",
+    actor: "self",
+    tile,
+    userDecision: {
+      discard: tile,
+      mode: els.userModeSelect?.value ?? STRATEGY_MODES.BALANCED,
+    },
+    analysisSnapshot: summarizeCurrentAnalysis(),
+  });
+  appendAndReplayEvent(event, "已记录我打出一张牌。");
+}
+
+function recordOpponentDiscardEvent() {
+  refreshActiveSessionInitialStateIfEmpty();
+  const actor = els.sessionActorSelect.value === "self" ? "left" : els.sessionActorSelect.value;
+  const event = createSessionEvent({
+    type: "discard",
+    actor,
+    tile: els.sessionTileSelect.value,
+  });
+  appendAndReplayEvent(event, "已记录对手弃牌。");
+}
+
+function recordAnalysisEvent() {
+  refreshActiveSessionInitialStateIfEmpty();
+  if (!state.lastAnalysis?.ok) calculate();
+  if (!state.lastAnalysis?.ok) {
+    setSessionStatus("当前没有可记录的系统分析。", "bad");
+    return;
+  }
+  const event = createSessionEvent({
+    type: "analysis",
+    actor: "self",
+    analysisSnapshot: summarizeCurrentAnalysis(),
+  });
+  appendAndReplayEvent(event, "已记录当前分析结果。");
+}
+
+function appendAndReplayEvent(event, successMessage) {
+  const appended = appendSessionEvent(ensureActiveSession(), event);
+  if (!appended.ok) {
+    setSessionStatus(appended.errors.join(" "), "bad");
+    return;
+  }
+  const replay = getCurrentSessionState(appended.session);
+  if (!replay.ok) {
+    setSessionStatus(replay.errors.join(" "), "bad");
+    return;
+  }
+  state.activeSession = appended.session;
+  state.activeSessionStep = state.activeSession.events.length;
+  applySessionStateToApp(replay.state);
+  persistActiveSessionQuietly();
+  setSessionStatus(successMessage, "good");
+  renderSessionPanel();
+}
+
+function undoActiveSessionEvent() {
+  const result = undoSessionEvent(ensureActiveSession());
+  if (!result.ok) {
+    setSessionStatus(result.errors.join(" "), "bad");
+    return;
+  }
+  const replay = getCurrentSessionState(result.session);
+  state.activeSession = result.session;
+  state.activeSessionStep = state.activeSession.events.length;
+  if (replay.ok) applySessionStateToApp(replay.state);
+  persistActiveSessionQuietly();
+  setSessionStatus("已撤销最近一步。", replay.ok ? "neutral" : "bad");
+  renderSessionPanel();
+}
+
+function redoActiveSessionEvent() {
+  const result = redoSessionEvent(ensureActiveSession());
+  if (!result.ok) {
+    setSessionStatus(result.errors.join(" "), "bad");
+    return;
+  }
+  const replay = getCurrentSessionState(result.session);
+  state.activeSession = result.session;
+  state.activeSessionStep = state.activeSession.events.length;
+  if (replay.ok) applySessionStateToApp(replay.state);
+  persistActiveSessionQuietly();
+  setSessionStatus("已重做一步。", replay.ok ? "neutral" : "bad");
+  renderSessionPanel();
+}
+
+function openSessionStep(step) {
+  const replay = rebuildStateAtEvent(ensureActiveSession(), step);
+  if (!replay.ok) {
+    setSessionStatus(replay.errors.join(" "), "bad");
+    return;
+  }
+  state.activeSessionStep = step;
+  applySessionStateToApp(replay.state);
+  setSessionStatus(`已回放到第 ${step} 步。`, "good");
+  renderSessionPanel();
+}
+
+function saveSessionStepReview(step) {
+  const replay = rebuildStateAtEvent(ensureActiveSession(), step);
+  if (!replay.ok) {
+    setSessionStatus(replay.errors.join(" "), "bad");
+    return;
+  }
+  const analysis = analyzeStrategy(replay.state.concealedHand, {
+    rules: replay.state.ruleConfig,
+    tableState: replay.state.tableState,
+  });
+  const review = createReviewSnapshotFromSessionStep(state.activeSession, step, {
+    strategyResult: analysis,
+    selectedMode: STRATEGY_MODES.BALANCED,
+    title: `${state.activeSession.title} 第 ${step} 步`,
+  });
+  if (!review.ok) {
+    setSessionStatus(review.errors.join(" "), "bad");
+    return;
+  }
+  const result = saveReviewSnapshot(review.snapshot);
+  state.reviews = loadReviewSnapshots();
+  setSessionStatus(result.ok ? "已从时间线保存复盘。" : result.error ?? "保存复盘失败。", result.ok ? "good" : "bad");
+  renderReviewTraining();
+  renderSessionPanel();
+}
+
+function createTrainingFromSessionStep(step) {
+  const replay = rebuildStateAtEvent(ensureActiveSession(), step);
+  if (!replay.ok) {
+    setSessionStatus(replay.errors.join(" "), "bad");
+    return;
+  }
+  const analysis = analyzeStrategy(replay.state.concealedHand, {
+    rules: replay.state.ruleConfig,
+    tableState: replay.state.tableState,
+  });
+  const training = createTrainingQuestionFromSessionStep(state.activeSession, step, {
+    strategyResult: analysis,
+    selectedMode: STRATEGY_MODES.BALANCED,
+  });
+  if (!training.ok) {
+    setSessionStatus(training.errors.join(" "), "bad");
+    return;
+  }
+  const result = saveTrainingQuestion(training.question);
+  state.trainingQuestions = loadTrainingQuestions();
+  setSessionStatus(result.ok ? "已从时间线生成训练题。" : result.error ?? "生成训练题失败。", result.ok ? "good" : "bad");
+  renderReviewTraining();
+  renderSessionPanel();
+}
+
+function applySessionStateToApp(nextState) {
+  state.handCounts = [...nextState.concealedHand];
+  state.tableState = normalizeTableState({
+    ...(nextState.tableState ?? createEmptyTableState()),
+    melds: nextState.selfMelds ?? nextState.tableState?.melds ?? [],
+  });
+  writeRules(nextState.ruleConfig ?? state.rules, nextState.rulePackId ?? "manual");
+  state.lastAnalysis = null;
+  state.lastComparison = null;
+  state.meldDraft = [];
+  resetSimulationForInputChange("时间线回放后，旧模拟结果已清空。");
+  renderAllInputs();
+  renderEmptyResult();
+}
+
+function summarizeCurrentAnalysis() {
+  const analysis = state.lastAnalysis;
+  const mode = els.userModeSelect?.value ?? STRATEGY_MODES.BALANCED;
+  const candidate =
+    analysis?.routes?.[mode]?.candidate ??
+    analysis?.routes?.[STRATEGY_MODES.BALANCED]?.candidate ??
+    analysis?.candidates?.[0] ??
+    null;
+  if (!candidate) {
+    return {
+      selectedMode: mode,
+      recommendedDiscard: null,
+      ok: false,
+    };
+  }
+  return {
+    selectedMode: mode,
+    recommendedDiscard: tileShort(candidate.discardId),
+    discard: tileShort(candidate.discardId),
+    riskScore: candidate.riskScore ?? null,
+    riskAdjustedValue: candidate.simulation?.riskAdjustedValue ?? candidate.riskAdjustedValue ?? null,
+    ev: candidate.simulation?.riskAdjustedValue ?? candidate.riskAdjustedValue ?? null,
+    shantenAfter: candidate.shantenAfter,
+    actualRemainingCount: candidate.actualRemainingCount,
+    legalWaitRemaining: candidate.legalWaitRemaining,
+    winRate: candidate.simulation?.winRate ?? null,
+  };
+}
+
+function renderSessionPanel() {
+  if (!els.sessionStatus) return;
+  ensureActiveSession();
+  if (els.sessionTitle && document.activeElement !== els.sessionTitle) {
+    els.sessionTitle.value = state.activeSession.title ?? "";
+  }
+  renderSessionTileSelect();
+  renderSavedSessionSelect();
+  renderSessionTimeline();
+  renderSessionStats();
+  els.undoSessionButton.disabled = !state.activeSession.events.length;
+  els.redoSessionButton.disabled = !state.activeSession.undoneEvents.length;
+}
+
+function renderSessionTileSelect() {
+  if (!els.sessionTileSelect || els.sessionTileSelect.options.length) return;
+  els.sessionTileSelect.innerHTML = TILE_TYPES.map((tile) => `<option value="${tile.short}">${tile.label}</option>`).join("");
+}
+
+function renderSavedSessionSelect() {
+  if (!els.sessionSelect) return;
+  els.sessionSelect.innerHTML = state.sessions.length
+    ? state.sessions.map((session) => `<option value="${session.id}">${escapeHtml(session.title)} · ${formatDate(session.updatedAt)}</option>`).join("")
+    : `<option value="">暂无已保存牌局</option>`;
+  if (state.activeSession?.id) els.sessionSelect.value = state.activeSession.id;
+}
+
+function renderSessionTimeline() {
+  if (!els.sessionTimelineList) return;
+  const session = ensureActiveSession();
+  const rows = [
+    {
+      step: 0,
+      title: "初始局面",
+      meta: `${formatDate(session.createdAt)} · ${countTiles(session.initialState.concealedHand)} 张暗手`,
+    },
+    ...session.events.map((event, index) => ({
+      step: index + 1,
+      title: describeSessionEvent(event),
+      meta: `${formatDate(event.createdAt)} · ${event.actor}`,
+    })),
+  ];
+  els.sessionTimelineList.className = "history-list session-timeline-list";
+  els.sessionTimelineList.innerHTML = rows
+    .map(
+      (row) => `
+        <article class="history-item session-timeline-item ${state.activeSessionStep === row.step ? "active" : ""}">
+          <div>
+            <strong>#${row.step} ${escapeHtml(row.title)}</strong>
+            <span>${escapeHtml(row.meta)}</span>
+          </div>
+          <div class="history-actions">
+            <button class="text-action" type="button" data-open-session-step="${row.step}">回放</button>
+            <button class="text-action" type="button" data-review-session-step="${row.step}">存复盘</button>
+            <button class="text-action" type="button" data-training-session-step="${row.step}">训练题</button>
+          </div>
+        </article>
+      `,
+    )
+    .join("");
+  els.sessionTimelineList.querySelectorAll("[data-open-session-step]").forEach((button) => {
+    button.addEventListener("click", () => openSessionStep(Number(button.dataset.openSessionStep)));
+  });
+  els.sessionTimelineList.querySelectorAll("[data-review-session-step]").forEach((button) => {
+    button.addEventListener("click", () => saveSessionStepReview(Number(button.dataset.reviewSessionStep)));
+  });
+  els.sessionTimelineList.querySelectorAll("[data-training-session-step]").forEach((button) => {
+    button.addEventListener("click", () => createTrainingFromSessionStep(Number(button.dataset.trainingSessionStep)));
+  });
+}
+
+function renderSessionStats() {
+  if (!els.sessionStatsPanel) return;
+  const stats = analyzeSessionStats(ensureActiveSession());
+  const rate = stats.recommendationMatchRate === null ? "数据不足" : formatPercent(stats.recommendationMatchRate);
+  const avgRisk = stats.averageRiskScore === null ? "数据不足" : Math.round(stats.averageRiskScore);
+  const avgEv = stats.averageEv === null ? "数据不足" : Number(stats.averageEv).toFixed(3);
+  els.sessionStatsPanel.className = "session-stats-panel";
+  els.sessionStatsPanel.innerHTML = `
+    <div class="stat-grid">
+      <span><strong>${stats.eventCount}</strong><small>事件</small></span>
+      <span><strong>${stats.decisionCount}</strong><small>决策</small></span>
+      <span><strong>${avgRisk}</strong><small>平均风险</small></span>
+      <span><strong>${rate}</strong><small>推荐一致率</small></span>
+      <span><strong>${avgEv}</strong><small>平均 EV</small></span>
+    </div>
+    <div class="session-mode-bars">
+      ${Object.entries(stats.modeUsage)
+        .map(([mode, count]) => `<span class="score-chip">${STRATEGY_LABELS[mode] ?? mode}: ${count}</span>`)
+        .join("")}
+    </div>
+    ${stats.warnings.length ? `<p class="hint">${stats.warnings.join(" ")}</p>` : ""}
+  `;
+}
+
+function describeSessionEvent(event) {
+  if (event.type === "discard") return `${OWNER_LABELS[event.actor] ?? event.actor} 打出 ${event.tile}`;
+  if (event.type === "draw") return `摸入 ${event.tile}`;
+  if (event.type === "analysis") return "记录分析结果";
+  if (event.type === "rule-change") return "规则切换";
+  if (event.type === "image-input") return "图片录牌应用";
+  if (event.type === "camera-input") return "摄像头录牌应用";
+  if (event.type === "manual-edit") return "手动修正局面";
+  if (event.type === "meld" || event.type === "kong") return `${OWNER_LABELS[event.actor] ?? event.actor} 副露`;
+  if (event.type === "win") return `${OWNER_LABELS[event.actor] ?? event.actor} 胡牌`;
+  return event.type;
+}
+
+function setSessionStatus(message, tone) {
+  if (!els.sessionStatus) return;
+  els.sessionStatus.textContent = message;
+  els.sessionStatus.className = `pill ${tone}`;
 }
 
 function saveCurrentReview() {

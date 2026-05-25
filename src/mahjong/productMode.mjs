@@ -12,6 +12,7 @@ export const PRODUCT_SECTION_IDS = Object.freeze({
   REVIEW_SAVE: "reviewSave",
   REVIEW_HISTORY: "reviewHistory",
   TRAINING: "training",
+  SESSION_REPLAY: "sessionReplay",
   DATA_IO: "dataIo",
   CANDIDATES: "candidates",
 });
@@ -31,6 +32,7 @@ const MODE_CONFIG = Object.freeze({
       PRODUCT_SECTION_IDS.REVIEW_SAVE,
       PRODUCT_SECTION_IDS.REVIEW_HISTORY,
       PRODUCT_SECTION_IDS.TRAINING,
+      PRODUCT_SECTION_IDS.SESSION_REPLAY,
       PRODUCT_SECTION_IDS.DATA_IO,
       PRODUCT_SECTION_IDS.CANDIDATES,
     ],

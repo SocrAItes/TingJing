@@ -1,10 +1,10 @@
-# TingJing 麻将策略教练 v1.7
+# TingJing 麻将策略教练 v1.8
 
-当前阶段在 v1.6 本地模板识别 Beta 基础上，新增摄像头拍照录牌 Beta：用户可以在浏览器本地打开摄像头、拍照生成图片帧，再复用图片录牌、模板识别、人工校正、策略分析、复盘和训练链路。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
+当前阶段在 v1.7 摄像头拍照录牌 Beta 基础上，新增牌局时间线 / 长局复盘 / 统计面板 Beta：用户可以本地记录整局过程、撤销/重做最近事件、回放任意步骤、从时间线保存复盘或生成训练题，并用统计面板观察风险、EV、路线使用和推荐一致率。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
 
 ## 主链路
 
-当前牌局状态 -> 保存为复盘场景 -> 记录用户实际弃牌 -> 对比系统推荐与模拟推荐 -> 生成教练式复盘结论 -> 从复盘生成训练题 -> 进入训练模式反复练习。
+当前牌局状态 -> 记录牌局时间线 -> 回放关键步骤 -> 保存为复盘场景 -> 对比系统推荐与模拟推荐 -> 生成教练式复盘结论 -> 从复盘或时间线生成训练题 -> 进入训练模式反复练习。
 
 ## 已实现
 
@@ -51,6 +51,14 @@
   - 支持权限拒绝、无摄像头、摄像头占用、非安全上下文等错误提示。
   - 关闭、重拍和重置时释放 MediaStream tracks。
   - 摄像头画面不上传外部服务，不保存原图或 base64 到复盘 / 训练数据。
+- 牌局时间线 Beta（v1.8 新增）：
+  - 支持本地 session 保存初始局面、规则包 id 与完整 `ruleConfig`。
+  - 支持记录摸牌、弃牌、吃碰杠、胡牌、规则切换、图片录入、摄像头录入、手动修正和系统分析事件。
+  - 支持撤销 / 重做最近一步。
+  - 支持从事件时间线回放任意步骤。
+  - 支持从时间线步骤保存复盘或生成训练题。
+  - 支持整局统计面板：事件数、决策数、平均风险、平均 EV、推荐一致率和路线使用次数。
+  - 支持 session JSON 导入 / 导出，不保存图片二进制、摄像头原图或 `blob:` URL。
 - 牌桌状态、自己 / 三家弃牌、对手明牌与全局可见牌统计。
 - 安全牌 / 危险牌判断、现物 / 生张 / 熟张 / 中张 / 字牌风险。
 - 对手花色倾向、碰碰胡倾向、字牌倾向。
@@ -179,6 +187,23 @@ v1.7 的摄像头拍照录牌是本地采集流程，不是实时全自动牌桌
 
 摄像头画面只在当前浏览器本地显示。拍照帧使用 `blob:` URL 作为临时预览，不会上传到外部服务，也不会写入 localStorage、复盘 JSON 或训练题 JSON。真实摄像头能力依赖浏览器权限和安全上下文，HTTPS 或 localhost 通常可用，file:// 环境可能不可用。
 
+## 牌局时间线 Beta 说明
+
+v1.8 的牌局时间线是本地手动 / 半自动牌局记录功能，不是线上牌局接入，也不是完整四家 AI 博弈。时间线保存的是可重放事件和校正后的牌局状态，不保存图片二进制、摄像头原图、`blob:` URL 或 DOM 状态。
+
+当前支持：
+
+1. 新建本地牌局 session，并保存初始暗手、副露、桌面状态、规则包 id 与完整 `ruleConfig`。
+2. 记录事件：摸牌、弃牌、吃碰杠、胡牌、规则切换、图片录入、摄像头录入、手动修正和系统分析摘要。
+3. 从事件时间线重建任意一步局面。
+4. 撤销 / 重做最近事件。
+5. 从时间线任意步骤保存复盘场景。
+6. 从时间线任意步骤生成训练题。
+7. 统计整局事件数、决策数、平均风险、平均 EV、推荐一致率和路线使用次数。
+8. 导入 / 导出整局牌谱 JSON。
+
+统计结果只基于用户记录的事件和系统分析摘要；如果缺少分析事件，统计面板会提示数据不足。它不是职业牌谱模型，也不承诺真实胜率。
+
 ## 蒙特卡洛说明
 
 v1.0 起的蒙特卡洛模拟是自家牌效抽样，不是完整四家博弈模拟。
@@ -240,6 +265,7 @@ node tests/imageInput.test.mjs
 node tests/visionTemplates.test.mjs
 node tests/imageRecognition.test.mjs
 node tests/cameraCapture.test.mjs
+node tests/sessionReplay.test.mjs
 
 node --check src/app.mjs
 node --check src/mahjong/engine.mjs
@@ -272,6 +298,9 @@ node --check src/mahjong/imageRecognition.mjs
 node --check src/mahjong/imageCanvasAdapter.mjs
 node --check src/mahjong/cameraCapture.mjs
 node --check src/mahjong/captureSession.mjs
+node --check src/mahjong/sessionLog.mjs
+node --check src/mahjong/sessionReplay.mjs
+node --check src/mahjong/sessionStats.mjs
 ```
 
 当前项目没有 `package.json`，没有 npm typecheck / lint / build 脚本可运行。
@@ -333,6 +362,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.7.ps1
 
 该脚本会用 mock 摄像头验证预览、拍照、使用照片、图片录牌联动、模板识别联动、复盘 / 训练不保存 base64，并模拟权限拒绝和无摄像头错误路径。真实摄像头不是自动化验收的必需条件。
 
+牌局时间线 Beta 浏览器验证：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.8.ps1
+```
+
+该脚本会验证新建 session、记录我打出、记录对手弃牌、记录当前分析、撤销 / 重做、回放某一步、从时间线保存复盘、从时间线生成训练题、统计面板、session JSON 导入 / 导出，以及桌面 / 390px 小屏没有 body 级横向溢出。导出的 session JSON 不应包含 base64 或 `blob:`。
+
 ## 支持边界
 
 - 当前保存为本地浏览器存储，不支持云同步。
@@ -352,6 +389,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.7.ps1
 - v1.7 是本地摄像头拍照 Beta，不是实时全自动牌桌识别。
 - v1.7 不上传摄像头画面，不保存原图或 base64 到 localStorage、复盘或训练。
 - v1.7 真实摄像头需要浏览器权限与 HTTPS / localhost 等安全上下文支持。
+- v1.8 是本地手动 / 半自动牌局记录，不是线上牌局接入。
+- v1.8 session 不保存图片二进制、摄像头原图、base64 或 `blob:` URL。
+- v1.8 统计面板基于用户记录事件和分析摘要，不是职业牌谱模型。
 - 示例场景用于训练和演示，会覆盖当前输入但不会修改复盘历史。
 - 七对 / 十三幺不支持已声明副露。
 - 暗杠不破坏门清，但作为已声明副露不参与七对 / 十三幺。

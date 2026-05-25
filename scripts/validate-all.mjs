@@ -22,6 +22,7 @@ const testFiles = [
   "tests/visionTemplates.test.mjs",
   "tests/imageRecognition.test.mjs",
   "tests/cameraCapture.test.mjs",
+  "tests/sessionReplay.test.mjs",
 ];
 
 const sourceFiles = [
@@ -56,6 +57,9 @@ const sourceFiles = [
   "src/mahjong/imageCanvasAdapter.mjs",
   "src/mahjong/cameraCapture.mjs",
   "src/mahjong/captureSession.mjs",
+  "src/mahjong/sessionLog.mjs",
+  "src/mahjong/sessionReplay.mjs",
+  "src/mahjong/sessionStats.mjs",
   "scripts/serve-static.mjs",
 ];
 

@@ -520,6 +520,60 @@
             <div id="training-result" class="legality-card empty">提交答案后显示解析。</div>
           </section>
 
+          <section class="result-section collapsible-section" data-product-section="sessionReplay" aria-label="牌局时间线 Beta">
+            <div class="panel-head compact">
+              <h2>牌局时间线 Beta</h2>
+              <span id="session-status" class="pill neutral">未保存</span>
+            </div>
+            <div class="review-form session-controls">
+              <label class="select-row">
+                <span>牌局标题</span>
+                <input id="session-title" type="text" placeholder="练习局 1" />
+              </label>
+              <label class="select-row">
+                <span>已保存牌局</span>
+                <select id="session-select">
+                  <option value="">暂无已保存牌局</option>
+                </select>
+              </label>
+              <div class="session-actions">
+                <button id="new-session-button" class="text-action" type="button">新建牌局</button>
+                <button id="save-session-button" class="text-action" type="button">保存牌局</button>
+                <button id="open-session-button" class="text-action" type="button">打开牌局</button>
+                <button id="delete-session-button" class="text-action" type="button">删除牌局</button>
+              </div>
+            </div>
+            <div class="review-form session-record-row">
+              <label class="select-row">
+                <span>对象</span>
+                <select id="session-actor-select">
+                  <option value="left">上家</option>
+                  <option value="opposite">对家</option>
+                  <option value="right">下家</option>
+                  <option value="self">我</option>
+                </select>
+              </label>
+              <label class="select-row">
+                <span>牌</span>
+                <select id="session-tile-select"></select>
+              </label>
+              <div class="session-actions">
+                <button id="record-self-discard-button" class="primary-action simulation-action" type="button">记录我打出</button>
+                <button id="record-opponent-discard-button" class="text-action" type="button">记录对手弃牌</button>
+                <button id="record-analysis-button" class="text-action" type="button">记录当前分析</button>
+                <button id="undo-session-button" class="text-action" type="button">撤销</button>
+                <button id="redo-session-button" class="text-action" type="button">重做</button>
+              </div>
+            </div>
+            <div id="session-stats-panel" class="session-stats-panel empty">记录分析事件后生成统计。</div>
+            <div id="session-timeline-list" class="history-list empty">还没有时间线事件。记录打牌或分析后会出现在这里。</div>
+            <div class="review-form io-actions expert-only">
+              <button id="export-session-button" class="text-action" type="button">导出牌局 JSON</button>
+              <button id="import-session-button" class="text-action" type="button">导入牌局 JSON</button>
+            </div>
+            <textarea id="session-json-text" class="json-box expert-only" rows="5" placeholder="整局牌谱 JSON 会显示在这里，也可以粘贴后导入。"></textarea>
+          </section>
+
           <section class="result-section collapsible-section" data-product-section="dataIo" aria-label="数据导入导出">
             <div class="panel-head compact">
               <h2>数据导入 / 导出</h2>

@@ -238,8 +238,13 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 14px;
+}
+
+.panel-head h2 {
+  min-width: 0;
 }
 
 .panel-head.compact {
@@ -333,8 +338,10 @@ body[data-ui-mode="beginner"] .route-card .score-row span:not(:first-child):not(
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 36px;
+  box-sizing: border-box;
+  min-width: 58px;
   height: 48px;
+  overflow: hidden;
   border: 1px solid var(--tile-line);
   border-bottom-width: 3px;
   border-radius: 6px;
@@ -479,7 +486,8 @@ body[data-ui-mode="beginner"] .route-card .score-row span:not(:first-child):not(
 
 .select-row select,
 .select-row input {
-  min-width: 92px;
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
@@ -733,6 +741,15 @@ body[data-ui-mode="beginner"] .route-card .score-row span:not(:first-child):not(
 .hand-rack {
   min-height: 56px;
   align-items: center;
+}
+
+.select-row > span {
+  min-width: 0;
+}
+
+input[type="file"] {
+  max-width: 100%;
+  min-width: 0;
 }
 
 .image-input-panel {
@@ -1229,6 +1246,72 @@ td {
   gap: 6px;
 }
 
+.session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.session-actions .primary-action,
+.session-actions .text-action {
+  flex: 1 1 120px;
+  min-width: 0;
+  white-space: normal;
+}
+
+.session-controls,
+.session-record-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.session-controls .session-actions,
+.session-record-row .session-actions {
+  grid-column: 1 / -1;
+}
+
+.session-timeline-item.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface-soft));
+}
+
+.session-stats-panel {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+
+.session-stats-panel .stat-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.session-stats-panel .stat-grid span {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  padding: 10px;
+}
+
+.session-stats-panel .stat-grid strong {
+  display: block;
+  color: var(--accent-strong);
+  font-size: 18px;
+}
+
+.session-stats-panel .stat-grid small {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.session-mode-bars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .review-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1276,7 +1359,14 @@ tr:last-child td {
   .layout,
   .product-workflow {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .input-panel,
+  .result-panel {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
   }
 
   .route-grid {
@@ -1313,6 +1403,10 @@ tr:last-child td {
 
   .history-actions {
     justify-content: flex-start;
+  }
+
+  .session-stats-panel .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1353,11 +1447,43 @@ tr:last-child td {
   .meld-draft-line,
   .image-slot-row,
   .simulation-controls,
-  .review-form {
+  .review-form,
+  .session-stats-panel .stat-grid {
     grid-template-columns: 1fr;
+  }
+
+  .session-actions {
+    align-items: stretch;
+  }
+
+  table {
+    min-width: 0;
+    table-layout: fixed;
+  }
+
+  th,
+  td {
+    overflow-wrap: anywhere;
+    padding: 9px 7px;
   }
 
   .tile-group-label {
     padding-top: 0;
+  }
+
+  .input-panel,
+  .result-panel,
+  .result-section,
+  .image-input-panel,
+  .image-input-grid,
+  .image-upload-card {
+    overflow-x: hidden;
+  }
+
+  .tile-button,
+  .hand-tile,
+  .draw-tile {
+    min-width: 48px;
+    font-size: 14px;
   }
 }
