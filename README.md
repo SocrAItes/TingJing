@@ -1,6 +1,6 @@
-# TingJing 麻将策略教练 v1.8
+# TingJing 麻将策略教练 v1.9
 
-当前阶段在 v1.7 摄像头拍照录牌 Beta 基础上，新增牌局时间线 / 长局复盘 / 统计面板 Beta：用户可以本地记录整局过程、撤销/重做最近事件、回放任意步骤、从时间线保存复盘或生成训练题，并用统计面板观察风险、EV、路线使用和推荐一致率。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
+当前阶段在 v1.8 牌局时间线 / 长局复盘 / 统计面板 Beta 基础上，新增 PWA 离线应用 / 本地数据中心 / 发布稳定化能力：用户可以通过浏览器安装体验访问本地应用，用 Service Worker 缓存静态资源，并在本机统一查看、导出、导入、清理复盘、训练题、规则包、模板库、牌局时间线和 UI 设置。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
 
 ## 主链路
 
@@ -59,6 +59,15 @@
   - 支持从时间线步骤保存复盘或生成训练题。
   - 支持整局统计面板：事件数、决策数、平均风险、平均 EV、推荐一致率和路线使用次数。
   - 支持 session JSON 导入 / 导出，不保存图片二进制、摄像头原图或 `blob:` URL。
+- PWA 离线应用 / 本地数据中心 Beta（v1.9 新增）：
+  - 新增 `manifest.webmanifest` 和本地图标，支持浏览器安装体验。
+  - 新增 Service Worker，只缓存本地静态应用资源，不缓存用户图片、`blob:` URL、`.agents`、`.claude` 或 artifacts。
+  - 支持在线 / 离线状态、Service Worker 注册状态和离线缓存状态提示。
+  - 支持清理离线缓存，且不会删除 localStorage 用户数据。
+  - 支持本地数据健康检查：复盘、训练题、自定义规则包、本地模板、牌局时间线和 UI 设置数量与近似占用。
+  - 支持一键导出全部本地数据、一键导入完整备份 JSON。
+  - 支持按数据域清理，或二次确认后清理全部本地用户数据。
+  - 全量备份不包含图片二进制、摄像头原图、`blob:` URL、`objectUrl` 或 Service Worker Cache 内容。
 - 牌桌状态、自己 / 三家弃牌、对手明牌与全局可见牌统计。
 - 安全牌 / 危险牌判断、现物 / 生张 / 熟张 / 中张 / 字牌风险。
 - 对手花色倾向、碰碰胡倾向、字牌倾向。
@@ -204,6 +213,21 @@ v1.8 的牌局时间线是本地手动 / 半自动牌局记录功能，不是线
 
 统计结果只基于用户记录的事件和系统分析摘要；如果缺少分析事件，统计面板会提示数据不足。它不是职业牌谱模型，也不承诺真实胜率。
 
+## PWA / 本地数据中心 Beta 说明
+
+v1.9 是 local-first 本地应用化阶段，不包含云同步、账号系统或任何外部数据上传。Service Worker 只缓存静态应用资源，用于离线打开应用壳；复盘、训练题、规则包、模板库、牌局时间线和界面设置仍保存在当前浏览器的 localStorage 中。
+
+本地数据中心支持：
+
+1. 查看本地数据健康状态和近似占用。
+2. 导出完整本地备份 JSON。
+3. 从完整备份 JSON 导入并合并本地数据。
+4. 按数据域清理复盘、训练题、自定义规则包、本地模板、牌局时间线或 UI 设置。
+5. 二次确认后清理全部本地用户数据。
+6. 清理离线缓存，且不会删除 localStorage 用户数据。
+
+备份 JSON 不包含图片二进制、摄像头原图、`blob:` URL、`objectUrl` 或 Service Worker Cache 内容。浏览器安装体验、离线缓存生命周期和更新提示取决于具体浏览器实现；当前仍为 Beta。
+
 ## 蒙特卡洛说明
 
 v1.0 起的蒙特卡洛模拟是自家牌效抽样，不是完整四家博弈模拟。
@@ -266,6 +290,7 @@ node tests/visionTemplates.test.mjs
 node tests/imageRecognition.test.mjs
 node tests/cameraCapture.test.mjs
 node tests/sessionReplay.test.mjs
+node tests/pwaDataCenter.test.mjs
 
 node --check src/app.mjs
 node --check src/mahjong/engine.mjs
@@ -301,6 +326,9 @@ node --check src/mahjong/captureSession.mjs
 node --check src/mahjong/sessionLog.mjs
 node --check src/mahjong/sessionReplay.mjs
 node --check src/mahjong/sessionStats.mjs
+node --check src/mahjong/pwa.mjs
+node --check src/mahjong/dataCenter.mjs
+node --check sw.js
 ```
 
 当前项目没有 `package.json`，没有 npm typecheck / lint / build 脚本可运行。
@@ -370,6 +398,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.8.ps1
 
 该脚本会验证新建 session、记录我打出、记录对手弃牌、记录当前分析、撤销 / 重做、回放某一步、从时间线保存复盘、从时间线生成训练题、统计面板、session JSON 导入 / 导出，以及桌面 / 390px 小屏没有 body 级横向溢出。导出的 session JSON 不应包含 base64 或 `blob:`。
 
+PWA / 本地数据中心 Beta 浏览器验证：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.9.ps1
+```
+
+该脚本会验证 manifest、Service Worker 注册或可见提示、PWA / 数据中心区域、在线 / 离线状态、本地数据统计、完整备份导出 / 导入、错误 JSON 降级、按域清理、离线缓存清理，以及桌面 / 390px 小屏没有 body 级横向溢出。导出的完整备份 JSON 不应包含 base64、`blob:` 或 `objectUrl`。
+
 ## 支持边界
 
 - 当前保存为本地浏览器存储，不支持云同步。
@@ -392,6 +428,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.8.ps1
 - v1.8 是本地手动 / 半自动牌局记录，不是线上牌局接入。
 - v1.8 session 不保存图片二进制、摄像头原图、base64 或 `blob:` URL。
 - v1.8 统计面板基于用户记录事件和分析摘要，不是职业牌谱模型。
+- v1.9 是 local-first 本地应用化，不包含云同步或账号系统。
+- v1.9 Service Worker 只缓存静态应用资源，不缓存用户图片或本地数据。
+- v1.9 完整备份只导出 localStorage 用户数据，不包含 Service Worker Cache 内容。
+- v1.9 浏览器安装体验取决于具体浏览器。
 - 示例场景用于训练和演示，会覆盖当前输入但不会修改复盘历史。
 - 七对 / 十三幺不支持已声明副露。
 - 暗杠不破坏门清，但作为已声明副露不参与七对 / 十三幺。

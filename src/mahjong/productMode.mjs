@@ -13,6 +13,7 @@ export const PRODUCT_SECTION_IDS = Object.freeze({
   REVIEW_HISTORY: "reviewHistory",
   TRAINING: "training",
   SESSION_REPLAY: "sessionReplay",
+  PWA_DATA_CENTER: "pwaDataCenter",
   DATA_IO: "dataIo",
   CANDIDATES: "candidates",
 });

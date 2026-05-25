@@ -1,0 +1,20 @@
+{
+  "name": "听境 TingJing Mahjong Coach",
+  "short_name": "TingJing",
+  "description": "Local-first Mahjong strategy coach with rule packs, simulations, review, training, and image/camera-assisted tile input.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "zh-CN",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./assets/tingjing-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -23,6 +23,7 @@ const testFiles = [
   "tests/imageRecognition.test.mjs",
   "tests/cameraCapture.test.mjs",
   "tests/sessionReplay.test.mjs",
+  "tests/pwaDataCenter.test.mjs",
 ];
 
 const sourceFiles = [
@@ -60,7 +61,14 @@ const sourceFiles = [
   "src/mahjong/sessionLog.mjs",
   "src/mahjong/sessionReplay.mjs",
   "src/mahjong/sessionStats.mjs",
+  "src/mahjong/pwa.mjs",
+  "src/mahjong/dataCenter.mjs",
   "scripts/serve-static.mjs",
+  "sw.js",
+];
+
+const projectFiles = [
+  "manifest.webmanifest",
 ];
 
 let passed = 0;
@@ -107,6 +115,16 @@ for (const file of sourceFiles) {
 }
 
 console.log("\nProject files:");
+for (const file of projectFiles) {
+  if (existsSync(resolve(root, file))) {
+    passed += 1;
+    console.log(`  PASS  ${file} exists`);
+  } else {
+    failed += 1;
+    console.log(`  FAIL  ${file} (not found)`);
+  }
+}
+
 if (existsSync(resolve(root, "package.json"))) {
   passed += 1;
   console.log("  PASS  package.json exists");

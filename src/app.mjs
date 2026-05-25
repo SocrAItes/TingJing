@@ -23,6 +23,20 @@ import {
   saveUiPreferences,
 } from "./mahjong/storage.mjs";
 import {
+  DATA_DOMAINS,
+  clearAllLocalUserData,
+  clearLocalDataDomain,
+  collectLocalDataSummary,
+  exportAllLocalData,
+  importAllLocalData,
+} from "./mahjong/dataCenter.mjs";
+import {
+  getOnlineStatus,
+  getPwaSupportStatus,
+  registerTingJingServiceWorker,
+  sendServiceWorkerMessage,
+} from "./mahjong/pwa.mjs";
+import {
   appendSessionEvent,
   createSession,
   createSessionEvent,
@@ -156,6 +170,15 @@ const OWNER_LABELS = {
   right: "下家",
 };
 
+const DATA_DOMAIN_LABELS = {
+  [DATA_DOMAINS.REVIEWS]: "复盘",
+  [DATA_DOMAINS.TRAINING]: "训练题",
+  [DATA_DOMAINS.RULE_PACKS]: "自定义规则包",
+  [DATA_DOMAINS.VISION_TEMPLATES]: "本地模板",
+  [DATA_DOMAINS.SESSIONS]: "牌局时间线",
+  [DATA_DOMAINS.UI_SETTINGS]: "界面设置",
+};
+
 const state = {
   handCounts: createEmptyCounts(),
   tableState: createEmptyTableState(),
@@ -181,6 +204,10 @@ const state = {
   sessions: [],
   activeSession: null,
   activeSessionStep: 0,
+  pwaSupport: null,
+  pwaRegistration: null,
+  pwaCacheStatus: null,
+  pwaInstallPrompt: null,
   activeQuestion: null,
   lastComparison: null,
   simulationRunning: false,
@@ -284,6 +311,20 @@ const els = {
   redoSessionButton: document.querySelector("#redo-session-button"),
   sessionTimelineList: document.querySelector("#session-timeline-list"),
   sessionStatsPanel: document.querySelector("#session-stats-panel"),
+  pwaStatus: document.querySelector("#pwa-status"),
+  pwaOnlineStatus: document.querySelector("#pwa-online-status"),
+  pwaSwStatus: document.querySelector("#pwa-sw-status"),
+  pwaCacheStatus: document.querySelector("#pwa-cache-status"),
+  pwaInstallButton: document.querySelector("#pwa-install-button"),
+  pwaClearCacheButton: document.querySelector("#pwa-clear-cache-button"),
+  localDataSummary: document.querySelector("#local-data-summary"),
+  exportAllDataButton: document.querySelector("#export-all-data-button"),
+  importAllDataButton: document.querySelector("#import-all-data-button"),
+  dataCenterJsonText: document.querySelector("#data-center-json-text"),
+  dataCenterStatus: document.querySelector("#data-center-status"),
+  clearDataDomainSelect: document.querySelector("#clear-data-domain-select"),
+  clearDataDomainButton: document.querySelector("#clear-data-domain-button"),
+  clearAllLocalDataButton: document.querySelector("#clear-all-local-data-button"),
   uiModeBeginner: document.querySelector("#ui-mode-beginner"),
   uiModeExpert: document.querySelector("#ui-mode-expert"),
   workflowGuide: document.querySelector("#workflow-guide"),
@@ -368,7 +409,9 @@ function init() {
   renderCameraCapture();
   ensureActiveSession();
   renderSessionPanel();
+  renderPwaDataCenter();
   renderProductMode();
+  initializePwa();
 
   els.inputTarget.addEventListener("change", () => {
     state.inputTarget = els.inputTarget.value;
@@ -416,6 +459,12 @@ function init() {
   els.recordAnalysisButton?.addEventListener("click", recordAnalysisEvent);
   els.undoSessionButton?.addEventListener("click", undoActiveSessionEvent);
   els.redoSessionButton?.addEventListener("click", redoActiveSessionEvent);
+  els.pwaInstallButton?.addEventListener("click", promptPwaInstall);
+  els.pwaClearCacheButton?.addEventListener("click", clearOfflineCache);
+  els.exportAllDataButton?.addEventListener("click", exportAllLocalDataFromUi);
+  els.importAllDataButton?.addEventListener("click", importAllLocalDataFromUi);
+  els.clearDataDomainButton?.addEventListener("click", clearSelectedLocalDataDomain);
+  els.clearAllLocalDataButton?.addEventListener("click", clearAllLocalDataFromUi);
   els.rulePackSelect.addEventListener("change", selectRulePack);
   els.saveRulePackButton.addEventListener("click", saveCurrentRulePack);
   els.deleteRulePackButton.addEventListener("click", deleteSelectedRulePack);
@@ -437,6 +486,149 @@ function init() {
       if (state.lastAnalysis) calculate();
     });
   });
+}
+
+function initializePwa() {
+  state.pwaSupport = getPwaSupportStatus({ navigatorLike: navigator, locationLike: window.location });
+  window.addEventListener("online", renderPwaDataCenter);
+  window.addEventListener("offline", renderPwaDataCenter);
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    state.pwaInstallPrompt = event;
+    renderPwaDataCenter();
+  });
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      refreshPwaCacheStatus();
+      renderPwaDataCenter();
+    });
+  }
+  registerTingJingServiceWorker({ navigatorLike: navigator, locationLike: window.location, scriptUrl: "./sw.js" })
+    .then((result) => {
+      state.pwaSupport = result.support;
+      state.pwaRegistration = result.registration;
+      if (result.registration) {
+        result.registration.addEventListener?.("updatefound", () => {
+          setDataCenterStatus("发现离线应用更新，刷新页面后生效。", "warn");
+          renderPwaDataCenter();
+        });
+      }
+      if (!result.ok && result.errors.length) setDataCenterStatus(result.errors.join(" "), "warn");
+      return refreshPwaCacheStatus();
+    })
+    .then(renderPwaDataCenter)
+    .catch((error) => {
+      setDataCenterStatus(`PWA 初始化失败：${error.message}`, "bad");
+      renderPwaDataCenter();
+    });
+}
+
+async function refreshPwaCacheStatus() {
+  const message = await sendServiceWorkerMessage({
+    navigatorLike: navigator,
+    message: { type: "GET_CACHE_STATUS" },
+    timeoutMs: 1500,
+  });
+  if (message.ok) state.pwaCacheStatus = message.response;
+  return message;
+}
+
+async function promptPwaInstall() {
+  if (!state.pwaInstallPrompt) {
+    setDataCenterStatus("当前浏览器尚未提供安装提示，可使用浏览器菜单中的安装应用。", "neutral");
+    return;
+  }
+  try {
+    await state.pwaInstallPrompt.prompt();
+    const choice = await state.pwaInstallPrompt.userChoice;
+    setDataCenterStatus(choice?.outcome === "accepted" ? "安装提示已接受。" : "安装提示已关闭。", "neutral");
+    state.pwaInstallPrompt = null;
+    renderPwaDataCenter();
+  } catch (error) {
+    setDataCenterStatus(`安装提示失败：${error.message}`, "bad");
+  }
+}
+
+async function clearOfflineCache() {
+  const result = await sendServiceWorkerMessage({
+    navigatorLike: navigator,
+    message: { type: "CLEAR_TINGJING_CACHES" },
+    timeoutMs: 2500,
+  });
+  if (!result.ok && window.caches) {
+    const names = await caches.keys();
+    await Promise.all(names.filter((name) => name.startsWith("tingjing-")).map((name) => caches.delete(name)));
+    state.pwaCacheStatus = { ok: true, cacheNames: [], fallback: "window.caches" };
+    setDataCenterStatus("离线缓存已清理，本地数据未删除。", "good");
+  } else if (result.ok) {
+    state.pwaCacheStatus = result.response;
+    setDataCenterStatus("离线缓存已清理，本地数据未删除。", "good");
+  } else {
+    setDataCenterStatus(result.error || "离线缓存清理失败。", "bad");
+  }
+  renderPwaDataCenter();
+}
+
+function exportAllLocalDataFromUi() {
+  els.dataCenterJsonText.value = exportAllLocalData();
+  setDataCenterStatus("已导出全部本地数据备份。", "good");
+  renderPwaDataCenter();
+}
+
+function importAllLocalDataFromUi() {
+  const result = importAllLocalData(els.dataCenterJsonText.value);
+  reloadLocalCollections();
+  setDataCenterStatus(
+    result.ok
+      ? `导入完成，跳过 ${result.skipped} 项。${result.errors.join(" ")}`
+      : result.errors.join(" "),
+    result.ok ? "good" : "bad",
+  );
+  renderAfterDataCenterChange();
+}
+
+function clearSelectedLocalDataDomain() {
+  const domain = els.clearDataDomainSelect?.value;
+  if (!domain) return;
+  if (!confirm(`确认清理${DATA_DOMAIN_LABELS[domain] ?? domain}？此操作只影响本机浏览器。`)) return;
+  const result = clearLocalDataDomain(domain);
+  reloadLocalCollections();
+  setDataCenterStatus(result.ok ? `已清理${DATA_DOMAIN_LABELS[domain] ?? domain}。` : result.error, result.ok ? "good" : "bad");
+  renderAfterDataCenterChange();
+}
+
+function clearAllLocalDataFromUi() {
+  if (!confirm("确认清理全部本地用户数据？离线缓存不会被删除，复盘、训练题、规则包、模板和牌局时间线会清空。")) return;
+  const result = clearAllLocalUserData();
+  reloadLocalCollections();
+  state.activeQuestion = null;
+  state.activeSession = null;
+  ensureActiveSession();
+  setDataCenterStatus(result.ok ? "全部本地用户数据已清理。离线缓存未删除。" : result.errors.join(" "), result.ok ? "good" : "bad");
+  renderAfterDataCenterChange();
+}
+
+function reloadLocalCollections() {
+  const preferences = loadUiPreferences();
+  state.reviews = loadReviewSnapshots();
+  state.trainingQuestions = loadTrainingQuestions();
+  state.sessions = loadSessions();
+  state.customRulePacks = loadCustomRulePacks();
+  state.visionTemplates = loadVisionTemplates();
+  state.uiMode = normalizeUiMode(preferences.uiMode);
+  state.collapsedSections = new Set(
+    preferences.collapsedSections.length ? preferences.collapsedSections : getCollapsedSectionsForMode(state.uiMode),
+  );
+  if (preferences.lastSelectedRulePackId) state.activeRulePackId = preferences.lastSelectedRulePackId;
+}
+
+function renderAfterDataCenterChange() {
+  renderReviewTraining();
+  renderRulePackControls();
+  renderVisionTemplateSummary();
+  renderSessionPanel();
+  renderPwaDataCenter();
+  renderProductMode();
 }
 
 function readRules() {
@@ -1213,6 +1405,7 @@ function renderVisionTemplateSummary() {
   if (!els.visionTemplateSummary) return;
   const stats = getVisionTemplateStats(state.visionTemplates);
   els.visionTemplateSummary.textContent = `本地模板：${stats.templateCount} 个，覆盖 ${stats.tileCoverageCount} 种牌。`;
+  renderPwaDataCenter();
 }
 
 function setVisionTemplateStatus(message, tone = "neutral") {
@@ -1256,6 +1449,7 @@ function renderRulePackControls() {
     ${(validation.warnings ?? []).map((warning) => `<span class="hint">${escapeHtml(warning)}</span>`).join("")}
   `;
   els.deleteRulePackButton.disabled = !currentPack || currentPack.category !== "custom";
+  renderPwaDataCenter();
 }
 
 function selectRulePack() {
@@ -2588,6 +2782,7 @@ function renderSessionPanel() {
   renderSessionStats();
   els.undoSessionButton.disabled = !state.activeSession.events.length;
   els.redoSessionButton.disabled = !state.activeSession.undoneEvents.length;
+  renderPwaDataCenter();
 }
 
 function renderSessionTileSelect() {
@@ -2836,6 +3031,7 @@ function renderReviewTraining() {
   renderReviewList();
   renderTrainingList();
   renderTrainingPanel();
+  renderPwaDataCenter();
 }
 
 function renderDecisionControls() {
@@ -3034,6 +3230,62 @@ function resetSimulationForInputChange(message = "输入已变化，旧模拟结
 function setDataIoStatus(message, tone) {
   els.dataIoStatus.textContent = message;
   els.dataIoStatus.className = `pill ${tone}`;
+}
+
+function renderPwaDataCenter() {
+  if (!els.localDataSummary) return;
+  const support = state.pwaSupport ?? getPwaSupportStatus({ navigatorLike: navigator, locationLike: window.location });
+  const online = getOnlineStatus(navigator);
+  const swState = state.pwaRegistration
+    ? state.pwaRegistration.waiting
+      ? "有更新等待"
+      : state.pwaRegistration.active
+        ? "已注册"
+        : "注册中"
+    : support.canRegister
+      ? "注册中"
+      : "不可用";
+  const cacheNames = state.pwaCacheStatus?.cacheNames ?? [];
+  const summary = collectLocalDataSummary();
+
+  setPill(els.pwaStatus, support.supported ? "PWA 可用" : "PWA 受限", support.supported ? "good" : "warn");
+  setPill(els.pwaOnlineStatus, online.online ? "在线" : "离线", online.online ? "good" : "warn");
+  setPill(els.pwaSwStatus, swState, state.pwaRegistration?.active ? "good" : support.supported ? "neutral" : "warn");
+  setPill(els.pwaCacheStatus, cacheNames.length ? `${cacheNames.length} 个缓存` : "暂无缓存信息", cacheNames.length ? "good" : "neutral");
+
+  if (els.pwaInstallButton) {
+    els.pwaInstallButton.disabled = !state.pwaInstallPrompt;
+    els.pwaInstallButton.textContent = state.pwaInstallPrompt ? "安装到本机" : "浏览器菜单安装";
+  }
+
+  if (els.clearDataDomainSelect && !els.clearDataDomainSelect.options.length) {
+    els.clearDataDomainSelect.innerHTML = Object.entries(DATA_DOMAIN_LABELS)
+      .map(([domain, label]) => `<option value="${domain}">${label}</option>`)
+      .join("");
+  }
+
+  els.localDataSummary.className = "local-data-summary";
+  els.localDataSummary.innerHTML = `
+    <div class="stat-grid">
+      ${Object.entries(summary.domains)
+        .map(([domain, item]) => `
+          <span class="${item.corrupted ? "bad-domain" : ""}">
+            <strong>${item.count}</strong>
+            <small>${DATA_DOMAIN_LABELS[domain] ?? domain}</small>
+            <em>${formatBytes(item.bytesApprox)}${item.corrupted ? " · 损坏" : ""}</em>
+          </span>
+        `)
+        .join("")}
+    </div>
+    <p class="hint">本地数据约 ${formatBytes(summary.totalBytesApprox)}。备份不包含图片、摄像头原图、base64 或 blob URL。</p>
+    ${summary.warnings.length ? `<p class="hint warn-text">${summary.warnings.map(escapeHtml).join(" ")}</p>` : ""}
+  `;
+}
+
+function setDataCenterStatus(message, tone = "neutral") {
+  if (!els.dataCenterStatus) return;
+  els.dataCenterStatus.textContent = message;
+  els.dataCenterStatus.className = `pill ${tone}`;
 }
 
 function reviewGradeLabel(grade) {

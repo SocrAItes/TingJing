@@ -1312,6 +1312,62 @@ td {
   gap: 6px;
 }
 
+.pwa-status-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.local-data-summary {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+
+.local-data-summary .stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.local-data-summary .stat-grid span {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  padding: 10px;
+}
+
+.local-data-summary .stat-grid strong {
+  display: block;
+  color: var(--accent-strong);
+  font-size: 20px;
+}
+
+.local-data-summary .stat-grid small,
+.local-data-summary .stat-grid em {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.local-data-summary .stat-grid .bad-domain {
+  border-color: rgba(168, 58, 50, 0.28);
+  background: #ffe8e5;
+}
+
+.danger-action {
+  border-color: rgba(168, 58, 50, 0.32);
+  color: var(--danger);
+}
+
+.warn-text {
+  color: var(--warning);
+}
+
 .review-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1408,6 +1464,10 @@ tr:last-child td {
   .session-stats-panel .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .local-data-summary .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 560px) {
@@ -1448,6 +1508,7 @@ tr:last-child td {
   .image-slot-row,
   .simulation-controls,
   .review-form,
+  .local-data-summary .stat-grid,
   .session-stats-panel .stat-grid {
     grid-template-columns: 1fr;
   }

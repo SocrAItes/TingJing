@@ -3,7 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>听境 TingJing | 本地模板识别 Beta v1.6</title>
+    <title>听境 TingJing | PWA 本地数据中心 Beta v1.9</title>
+    <meta name="theme-color" content="#0f172a" />
+    <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -572,6 +574,36 @@
               <button id="import-session-button" class="text-action" type="button">导入牌局 JSON</button>
             </div>
             <textarea id="session-json-text" class="json-box expert-only" rows="5" placeholder="整局牌谱 JSON 会显示在这里，也可以粘贴后导入。"></textarea>
+          </section>
+
+          <section class="result-section collapsible-section" data-product-section="pwaDataCenter" aria-label="本地应用与数据中心 Beta">
+            <div class="panel-head compact">
+              <h2>本地应用与数据中心 Beta</h2>
+              <span id="pwa-status" class="pill neutral">检测中</span>
+            </div>
+            <div class="pwa-status-grid">
+              <span id="pwa-online-status" class="pill neutral">网络状态</span>
+              <span id="pwa-sw-status" class="pill neutral">Service Worker</span>
+              <span id="pwa-cache-status" class="pill neutral">离线缓存</span>
+            </div>
+            <div class="review-form io-actions">
+              <button id="pwa-install-button" class="text-action" type="button">浏览器菜单安装</button>
+              <button id="pwa-clear-cache-button" class="text-action" type="button">清理离线缓存</button>
+              <button id="export-all-data-button" class="primary-action simulation-action" type="button">导出全部本地数据</button>
+              <button id="import-all-data-button" class="text-action" type="button">导入完整备份 JSON</button>
+            </div>
+            <div id="local-data-summary" class="local-data-summary empty">正在读取本地数据统计。</div>
+            <div class="review-form io-actions expert-only">
+              <label class="select-row">
+                <span>清理数据域</span>
+                <select id="clear-data-domain-select"></select>
+              </label>
+              <button id="clear-data-domain-button" class="text-action danger-action" type="button">清理所选数据</button>
+              <button id="clear-all-local-data-button" class="text-action danger-action" type="button">清理全部本地数据</button>
+            </div>
+            <textarea id="data-center-json-text" class="json-box" rows="7" placeholder="完整本地备份 JSON 会显示在这里；也可以粘贴备份后导入。"></textarea>
+            <p class="hint">数据只保存在本机浏览器。备份不包含图片、摄像头原图、base64 或 blob URL；离线缓存和用户数据分开清理。</p>
+            <span id="data-center-status" class="pill neutral">等待操作</span>
           </section>
 
           <section class="result-section collapsible-section" data-product-section="dataIo" aria-label="数据导入导出">
