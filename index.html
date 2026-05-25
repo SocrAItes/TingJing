@@ -92,12 +92,39 @@
             <div class="panel-head compact">
               <div>
                 <h2>图片录牌 Beta</h2>
-                <span class="hint">本地预览图片，手动校正牌面；可用本机模板做半自动识别。</span>
+                <span class="hint">本地预览图片或拍照，手动校正牌面；可用本机模板做半自动识别。</span>
               </div>
               <span id="image-input-status" class="pill neutral">等待图片</span>
             </div>
             <div class="image-input-grid">
               <div class="image-upload-card">
+                <div class="camera-capture-card">
+                  <div class="camera-head">
+                    <div>
+                      <strong>摄像头拍照 Beta</strong>
+                      <span class="hint">画面只在本地浏览器使用，不上传、不保存原图。</span>
+                    </div>
+                    <span id="camera-support-status" class="pill neutral">检测中</span>
+                  </div>
+                  <div class="camera-preview-frame">
+                    <video id="camera-video" playsinline muted hidden></video>
+                    <img id="camera-captured-preview" alt="摄像头拍照预览" hidden />
+                    <span>打开摄像头后在这里预览。</span>
+                  </div>
+                  <div class="camera-actions">
+                    <button id="open-camera-button" class="text-action" type="button">打开摄像头</button>
+                    <button id="switch-camera-button" class="text-action" type="button">切换前/后</button>
+                    <button id="capture-photo-button" class="primary-action" type="button" disabled>拍照</button>
+                    <button id="use-camera-photo-button" class="text-action" type="button" disabled>使用照片</button>
+                    <button id="retake-photo-button" class="text-action" type="button">重拍</button>
+                    <button id="stop-camera-button" class="text-action" type="button" disabled>关闭摄像头</button>
+                  </div>
+                  <div class="door-row">
+                    <span id="camera-status" class="pill neutral">等待开启</span>
+                    <span id="camera-facing-mode" class="hint">后置优先</span>
+                  </div>
+                  <div id="camera-meta" class="image-meta empty">移动端会优先请求后置摄像头；真实拍照需要浏览器权限和安全上下文。</div>
+                </div>
                 <label class="select-row">
                   <span>上传图片</span>
                   <input id="image-file-input" type="file" accept="image/png,image/jpeg,image/webp" />

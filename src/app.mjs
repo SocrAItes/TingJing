@@ -40,6 +40,23 @@ import {
   generateLinearTileSlots,
   validateImageFileMeta,
 } from "./mahjong/imageInput.mjs";
+import {
+  captureVideoFrameToBlob,
+  createCameraConstraints,
+  createImageInputFromCapturedFrame,
+  getCameraSupportStatus,
+  normalizeCameraError,
+} from "./mahjong/cameraCapture.mjs";
+import {
+  createInitialCaptureSession,
+  markCaptureFailed,
+  markFrameCaptured,
+  resetCaptureSession,
+  startCaptureRequest,
+  startCaptureSession,
+  stopCaptureSession,
+  toggleFacingMode,
+} from "./mahjong/captureSession.mjs";
 import { createFingerprintFromSlot } from "./mahjong/imageCanvasAdapter.mjs";
 import {
   applyRecognitionResultsToSlots,
@@ -130,6 +147,9 @@ const state = {
   examples: getExampleScenarios(),
   imageInput: null,
   imagePreviewUrl: "",
+  cameraSession: createInitialCaptureSession(),
+  cameraStream: null,
+  cameraCapturedUrl: "",
   visionTemplates: [],
   recognitionResults: [],
   ruleChangedSinceCalculate: false,
@@ -241,6 +261,18 @@ const els = {
   imageInputStatus: document.querySelector("#image-input-status"),
   imageInputErrors: document.querySelector("#image-input-errors"),
   imageSlotList: document.querySelector("#image-slot-list"),
+  cameraSupportStatus: document.querySelector("#camera-support-status"),
+  cameraFacingMode: document.querySelector("#camera-facing-mode"),
+  openCameraButton: document.querySelector("#open-camera-button"),
+  switchCameraButton: document.querySelector("#switch-camera-button"),
+  capturePhotoButton: document.querySelector("#capture-photo-button"),
+  useCameraPhotoButton: document.querySelector("#use-camera-photo-button"),
+  retakePhotoButton: document.querySelector("#retake-photo-button"),
+  stopCameraButton: document.querySelector("#stop-camera-button"),
+  cameraVideo: document.querySelector("#camera-video"),
+  cameraCapturedPreview: document.querySelector("#camera-captured-preview"),
+  cameraStatus: document.querySelector("#camera-status"),
+  cameraMeta: document.querySelector("#camera-meta"),
   visionTemplateSummary: document.querySelector("#vision-template-summary"),
   addAllTemplatesButton: document.querySelector("#add-all-templates-button"),
   recognizeImageSlotsButton: document.querySelector("#recognize-image-slots-button"),
@@ -290,6 +322,7 @@ function init() {
   renderRulePackControls();
   renderExampleControls();
   renderImageInput();
+  renderCameraCapture();
   renderProductMode();
 
   els.inputTarget.addEventListener("change", () => {
@@ -304,6 +337,12 @@ function init() {
   els.imageGenerateSlotsButton.addEventListener("click", generateImageSlotsFromUi);
   els.imageApplyButton.addEventListener("click", applyImageInputFromUi);
   els.imageClearButton.addEventListener("click", clearImageInput);
+  els.openCameraButton?.addEventListener("click", openCamera);
+  els.switchCameraButton?.addEventListener("click", switchCamera);
+  els.capturePhotoButton?.addEventListener("click", captureCameraPhoto);
+  els.useCameraPhotoButton?.addEventListener("click", useCameraPhoto);
+  els.retakePhotoButton?.addEventListener("click", retakeCameraPhoto);
+  els.stopCameraButton?.addEventListener("click", stopCamera);
   els.addAllTemplatesButton?.addEventListener("click", addAllCorrectedSlotsToTemplates);
   els.recognizeImageSlotsButton?.addEventListener("click", recognizeImageSlotsFromUi);
   els.applyHighConfidenceButton?.addEventListener("click", applyHighConfidenceRecognition);
@@ -553,6 +592,179 @@ function readImageDimensions(src) {
     image.onerror = () => reject(new Error("浏览器无法解码该图片。"));
     image.src = src;
   });
+}
+
+async function openCamera() {
+  const support = getCameraSupportStatus(navigator, location);
+  if (!support.canUseGetUserMedia) {
+    state.cameraSession = markCaptureFailed(state.cameraSession, support.errors.join(" ") || "当前浏览器不支持摄像头。", support.warnings);
+    renderCameraCapture();
+    return;
+  }
+
+  stopCameraStreamOnly();
+  state.cameraSession = startCaptureRequest(state.cameraSession);
+  renderCameraCapture();
+
+  try {
+    const constraints = createCameraConstraints({ facingMode: state.cameraSession.facingMode });
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    state.cameraStream = stream;
+    if (els.cameraVideo) {
+      els.cameraVideo.srcObject = stream;
+      const playPromise = els.cameraVideo.play?.();
+      if (playPromise?.catch) playPromise.catch(() => {});
+    }
+    state.cameraSession = startCaptureSession(state.cameraSession, { stream, warnings: support.warnings });
+  } catch (error) {
+    const normalized = normalizeCameraError(error);
+    state.cameraSession = markCaptureFailed(state.cameraSession, normalized.message, support.warnings);
+  }
+  renderCameraCapture();
+}
+
+async function switchCamera() {
+  state.cameraSession = toggleFacingMode(state.cameraSession);
+  if (state.cameraSession.status === "previewing" || state.cameraSession.status === "requesting") {
+    await openCamera();
+  } else {
+    renderCameraCapture();
+  }
+}
+
+async function captureCameraPhoto() {
+  const hook = globalThis.__TINGJING_CAMERA_TEST_CAPTURE_FRAME;
+  const result = typeof hook === "function"
+    ? await hook()
+    : await captureVideoFrameToBlob({
+        videoElement: els.cameraVideo,
+        canvas: document.createElement("canvas"),
+      });
+  if (result.errors?.length) {
+    state.cameraSession = markCaptureFailed(state.cameraSession, result.errors.join(" "), result.warnings ?? []);
+    renderCameraCapture();
+    return;
+  }
+
+  if (state.cameraCapturedUrl && state.cameraCapturedUrl !== result.objectUrl) URL.revokeObjectURL(state.cameraCapturedUrl);
+  state.cameraCapturedUrl = result.objectUrl;
+  stopCameraStreamOnly();
+  state.cameraSession = markFrameCaptured(state.cameraSession, {
+    capturedImage: {
+      objectUrl: result.objectUrl,
+      imageMeta: result.imageMeta,
+    },
+    warnings: result.warnings ?? [],
+  });
+  renderCameraCapture();
+}
+
+function useCameraPhoto() {
+  const captured = state.cameraSession.capturedImage;
+  if (!captured?.objectUrl || !captured?.imageMeta) {
+    state.cameraSession = markCaptureFailed(state.cameraSession, "请先拍照，再使用照片。");
+    renderCameraCapture();
+    return;
+  }
+  if (state.imagePreviewUrl && state.imagePreviewUrl !== captured.objectUrl) URL.revokeObjectURL(state.imagePreviewUrl);
+  state.imagePreviewUrl = captured.objectUrl;
+  state.cameraCapturedUrl = "";
+  state.imageInput = createImageInputFromCapturedFrame({
+    objectUrl: captured.objectUrl,
+    imageMeta: captured.imageMeta,
+  });
+  state.cameraSession = markFrameCaptured(state.cameraSession, {
+    capturedImage: captured,
+    imageInputId: state.imageInput.id,
+    warnings: state.imageInput.warnings,
+  });
+  clearRecognitionPreview();
+  resetSimulationForInputChange("摄像头照片已载入图片录牌，旧模拟结果已清空。");
+  renderImageInput();
+  renderCameraCapture();
+  setImageInputStatus("已使用摄像头照片", "good");
+}
+
+async function retakeCameraPhoto() {
+  if (state.cameraCapturedUrl) URL.revokeObjectURL(state.cameraCapturedUrl);
+  state.cameraCapturedUrl = "";
+  state.cameraSession = resetCaptureSession(state.cameraSession);
+  await openCamera();
+}
+
+function stopCamera() {
+  stopCameraStreamOnly();
+  if (state.cameraCapturedUrl) URL.revokeObjectURL(state.cameraCapturedUrl);
+  state.cameraCapturedUrl = "";
+  state.cameraSession = resetCaptureSession(state.cameraSession);
+  renderCameraCapture();
+}
+
+function stopCameraStreamOnly() {
+  if (state.cameraStream) {
+    state.cameraSession = stopCaptureSession(state.cameraSession, state.cameraStream);
+    state.cameraStream = null;
+  }
+  if (els.cameraVideo) els.cameraVideo.srcObject = null;
+}
+
+function renderCameraCapture() {
+  if (!els.cameraSupportStatus) return;
+  const support = getCameraSupportStatus(navigator, location);
+  const session = state.cameraSession;
+  const statusTone = session.status === "failed" || support.errors.length ? "bad" : session.status === "captured" ? "good" : "neutral";
+  setPill(els.cameraSupportStatus, support.canUseGetUserMedia ? "摄像头可用" : "摄像头不可用", support.canUseGetUserMedia ? "good" : "bad");
+  setPill(els.cameraStatus, cameraStatusText(session), statusTone);
+  if (els.cameraStatus) {
+    els.cameraStatus.dataset.status = session.status;
+    els.cameraStatus.dataset.error = session.error || "";
+  }
+  if (els.cameraFacingMode) els.cameraFacingMode.textContent = session.facingMode === "environment" ? "后置优先" : "前置优先";
+
+  if (els.cameraCapturedPreview) {
+    if (session.capturedImage?.objectUrl) {
+      els.cameraCapturedPreview.src = session.capturedImage.objectUrl;
+      els.cameraCapturedPreview.hidden = false;
+    } else {
+      els.cameraCapturedPreview.hidden = true;
+      els.cameraCapturedPreview.removeAttribute("src");
+    }
+  }
+  if (els.cameraVideo) els.cameraVideo.hidden = session.status !== "previewing";
+
+  if (els.cameraMeta) {
+    const meta = session.capturedImage?.imageMeta;
+    const details = [
+      `状态：${session.status}`,
+      `画面：${session.streamActive ? "预览中" : "未打开"}`,
+      meta ? `照片：${meta.width}×${meta.height} · ${meta.mimeType} · ${formatBytes(meta.sizeBytes)}` : "",
+      session.error,
+      ...support.errors,
+      ...support.warnings,
+      ...session.warnings,
+    ].filter(Boolean);
+    els.cameraMeta.textContent = details.join(" ");
+  }
+
+  const isPreviewing = session.status === "previewing";
+  const isRequesting = session.status === "requesting";
+  const hasCapture = Boolean(session.capturedImage?.objectUrl);
+  if (els.openCameraButton) els.openCameraButton.disabled = isRequesting;
+  if (els.switchCameraButton) els.switchCameraButton.disabled = isRequesting;
+  if (els.capturePhotoButton) els.capturePhotoButton.disabled = !isPreviewing;
+  if (els.useCameraPhotoButton) els.useCameraPhotoButton.disabled = !hasCapture;
+  if (els.retakePhotoButton) els.retakePhotoButton.disabled = isRequesting;
+  if (els.stopCameraButton) els.stopCameraButton.disabled = !isPreviewing && !hasCapture;
+}
+
+function cameraStatusText(session) {
+  return {
+    idle: "等待开启",
+    requesting: "请求权限中",
+    previewing: "预览中",
+    captured: "已拍照",
+    failed: "摄像头错误",
+  }[session.status] ?? "未知状态";
 }
 
 function clearRecognitionPreview() {

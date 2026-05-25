@@ -757,6 +757,65 @@ body[data-ui-mode="beginner"] .route-card .score-row span:not(:first-child):not(
   min-width: 0;
 }
 
+.camera-capture-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.camera-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.camera-head strong {
+  display: block;
+  font-size: 14px;
+}
+
+.camera-preview-frame {
+  position: relative;
+  display: grid;
+  min-height: 156px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  text-align: center;
+}
+
+.camera-preview-frame video,
+.camera-preview-frame img {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+}
+
+.camera-preview-frame video[srcObject],
+.camera-preview-frame img:not([hidden]) {
+  background: var(--surface);
+}
+
+.camera-preview-frame:has(video[srcObject]) span,
+.camera-preview-frame:has(img:not([hidden])) span {
+  display: none;
+}
+
+.camera-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .template-toolbar,
 .template-io {
   display: grid;

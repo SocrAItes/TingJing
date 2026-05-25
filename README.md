@@ -1,6 +1,6 @@
-# TingJing 麻将策略教练 v1.6
+# TingJing 麻将策略教练 v1.7
 
-当前阶段在 v1.5 图片录牌 Beta 基础上，新增本地模板识别 Beta：用户可以把已校正牌槽学习成本机模板，再用小型灰度 fingerprint 对当前牌槽做本地相似度匹配。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
+当前阶段在 v1.6 本地模板识别 Beta 基础上，新增摄像头拍照录牌 Beta：用户可以在浏览器本地打开摄像头、拍照生成图片帧，再复用图片录牌、模板识别、人工校正、策略分析、复盘和训练链路。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
 
 ## 主链路
 
@@ -43,6 +43,14 @@
   - 高置信度结果可一键应用，中低置信度结果保留人工确认。
   - 支持模板库导入 / 导出，与复盘和训练数据分离。
   - 识别结果仍然走人工校正与应用流程，再进入规则包、策略、模拟、复盘和训练主链路。
+- 摄像头拍照录牌 Beta（v1.7 新增）：
+  - 支持浏览器本地摄像头预览。
+  - 支持拍照生成本地图片帧。
+  - 移动端默认优先请求后置摄像头，浏览器可 fallback。
+  - 拍照结果复用图片录牌流程，可生成牌槽、模板识别、人工校正并应用到手牌。
+  - 支持权限拒绝、无摄像头、摄像头占用、非安全上下文等错误提示。
+  - 关闭、重拍和重置时释放 MediaStream tracks。
+  - 摄像头画面不上传外部服务，不保存原图或 base64 到复盘 / 训练数据。
 - 牌桌状态、自己 / 三家弃牌、对手明牌与全局可见牌统计。
 - 安全牌 / 危险牌判断、现物 / 生张 / 熟张 / 中张 / 字牌风险。
 - 对手花色倾向、碰碰胡倾向、字牌倾向。
@@ -157,6 +165,20 @@ v1.6 的本地模板识别是半自动 OCR 原型，不是完整自动识别。�
 
 当前模板匹配不保证跨光照、角度、牌面风格都高准确率，不包含机器学习训练、云 OCR、摄像头实时识别或真实牌桌全自动识别。
 
+## 摄像头拍照录牌 Beta 说明
+
+v1.7 的摄像头拍照录牌是本地采集流程，不是实时全自动牌桌识别。推荐流程：
+
+1. 点击“打开摄像头”，浏览器请求摄像头权限。
+2. 移动端默认优先后置摄像头，也可切换前 / 后。
+3. 对准手牌后点击“拍照”。
+4. 点击“使用照片”，照片会进入现有图片录牌流程。
+5. 生成 13 / 14 个手牌槽。
+6. 使用本地模板识别或手动校正牌面。
+7. 应用到当前手牌后继续计算、模拟、复盘和训练。
+
+摄像头画面只在当前浏览器本地显示。拍照帧使用 `blob:` URL 作为临时预览，不会上传到外部服务，也不会写入 localStorage、复盘 JSON 或训练题 JSON。真实摄像头能力依赖浏览器权限和安全上下文，HTTPS 或 localhost 通常可用，file:// 环境可能不可用。
+
 ## 蒙特卡洛说明
 
 v1.0 起的蒙特卡洛模拟是自家牌效抽样，不是完整四家博弈模拟。
@@ -217,6 +239,7 @@ node tests/productMode.test.mjs
 node tests/imageInput.test.mjs
 node tests/visionTemplates.test.mjs
 node tests/imageRecognition.test.mjs
+node tests/cameraCapture.test.mjs
 
 node --check src/app.mjs
 node --check src/mahjong/engine.mjs
@@ -247,6 +270,8 @@ node --check src/mahjong/tileCorrection.mjs
 node --check src/mahjong/visionTemplates.mjs
 node --check src/mahjong/imageRecognition.mjs
 node --check src/mahjong/imageCanvasAdapter.mjs
+node --check src/mahjong/cameraCapture.mjs
+node --check src/mahjong/captureSession.mjs
 ```
 
 当前项目没有 `package.json`，没有 npm typecheck / lint / build 脚本可运行。
@@ -300,6 +325,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.6.ps1
 
 该脚本会验证本地测试图片、14 个牌槽生成、已校正牌槽加入模板库、模板导入 / 导出、识别当前牌槽、高置信度结果应用、重复牌错误、复盘 / 训练不保存 base64，以及桌面 / 390px 小屏无 body 级横向溢出。
 
+摄像头拍照录牌 Beta 浏览器验证：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.7.ps1
+```
+
+该脚本会用 mock 摄像头验证预览、拍照、使用照片、图片录牌联动、模板识别联动、复盘 / 训练不保存 base64，并模拟权限拒绝和无摄像头错误路径。真实摄像头不是自动化验收的必需条件。
+
 ## 支持边界
 
 - 当前保存为本地浏览器存储，不支持云同步。
@@ -316,6 +349,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.6.ps1
 - v1.6 不使用云 OCR，不上传图片，不保存原始图片到 localStorage。
 - v1.6 模板库只保存小型 fingerprint，且与复盘 / 训练数据分离。
 - v1.6 不保证不同光照、角度、牌面风格下高准确率。
+- v1.7 是本地摄像头拍照 Beta，不是实时全自动牌桌识别。
+- v1.7 不上传摄像头画面，不保存原图或 base64 到 localStorage、复盘或训练。
+- v1.7 真实摄像头需要浏览器权限与 HTTPS / localhost 等安全上下文支持。
 - 示例场景用于训练和演示，会覆盖当前输入但不会修改复盘历史。
 - 七对 / 十三幺不支持已声明副露。
 - 暗杠不破坏门清，但作为已声明副露不参与七对 / 十三幺。
@@ -330,12 +366,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.6.ps1
 - 主线程 fallback 以试验批次为粒度分片，取消和进度回调在批次之间生效，不阻塞主线程。
 - 缓存 key 包含候选弃牌的 discardId、riskScore 和 legalWaitCount，不同风险值不会命中同一缓存。
 - 强制模式（force worker / force fallback）不读写缓存，避免污染验证结果。
-- v1.6 不包含摄像头实时识别 / 机器学习训练 / 真实牌桌全自动识别。
+- v1.7 不包含摄像头实时识别 / 机器学习训练 / 真实牌桌全自动识别。
 - v1.2 不包含云同步或账号系统。
 
 ## 未完成
 
-- 尚未实现摄像头识别。
+- 尚未实现摄像头实时识别。
 - 尚未实现完整自动 OCR。
 - 尚未实现真实牌桌自动识别。
 - 尚未实现完整地区计分。
