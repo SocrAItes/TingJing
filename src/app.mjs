@@ -155,6 +155,7 @@ import {
   getSimulationCache,
 } from "./mahjong/simulationAsync.mjs";
 import { simulateDiscardOptions } from "./mahjong/simulation.mjs";
+import { APP_VERSION } from "./mahjong/version.mjs";
 
 const TABLE_TARGETS = {
   myDiscards: { label: "我的弃牌", rack: "myDiscardRack" },
@@ -312,6 +313,7 @@ const els = {
   sessionTimelineList: document.querySelector("#session-timeline-list"),
   sessionStatsPanel: document.querySelector("#session-stats-panel"),
   pwaStatus: document.querySelector("#pwa-status"),
+  appVersionBadge: document.querySelector("#app-version-badge"),
   pwaOnlineStatus: document.querySelector("#pwa-online-status"),
   pwaSwStatus: document.querySelector("#pwa-sw-status"),
   pwaCacheStatus: document.querySelector("#pwa-cache-status"),
@@ -3234,6 +3236,7 @@ function setDataIoStatus(message, tone) {
 
 function renderPwaDataCenter() {
   if (!els.localDataSummary) return;
+  if (els.appVersionBadge) els.appVersionBadge.textContent = `v${APP_VERSION}`;
   const support = state.pwaSupport ?? getPwaSupportStatus({ navigatorLike: navigator, locationLike: window.location });
   const online = getOnlineStatus(navigator);
   const swState = state.pwaRegistration

@@ -1,4 +1,4 @@
-const CACHE_VERSION = "tingjing-v1.9";
+const CACHE_VERSION = "tingjing-v2.0";
 const APP_CACHE = `${CACHE_VERSION}-app-shell`;
 
 const CORE_ASSETS = [
@@ -24,6 +24,7 @@ const CORE_ASSETS = [
   "./src/mahjong/productMode.mjs",
   "./src/mahjong/pwa.mjs",
   "./src/mahjong/random.mjs",
+  "./src/mahjong/releaseAudit.mjs",
   "./src/mahjong/review.mjs",
   "./src/mahjong/rulePacks.mjs",
   "./src/mahjong/rules.mjs",
@@ -42,6 +43,7 @@ const CORE_ASSETS = [
   "./src/mahjong/tiles.mjs",
   "./src/mahjong/training.mjs",
   "./src/mahjong/ukeire.mjs",
+  "./src/mahjong/version.mjs",
   "./src/mahjong/visionTemplates.mjs",
 ];
 

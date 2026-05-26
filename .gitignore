@@ -1,1 +1,5 @@
+.agents/
+.claude/
 artifacts/
+dist/
+node_modules/

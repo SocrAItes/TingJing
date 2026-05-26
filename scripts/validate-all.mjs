@@ -24,6 +24,7 @@ const testFiles = [
   "tests/cameraCapture.test.mjs",
   "tests/sessionReplay.test.mjs",
   "tests/pwaDataCenter.test.mjs",
+  "tests/releaseAudit.test.mjs",
 ];
 
 const sourceFiles = [
@@ -63,7 +64,11 @@ const sourceFiles = [
   "src/mahjong/sessionStats.mjs",
   "src/mahjong/pwa.mjs",
   "src/mahjong/dataCenter.mjs",
+  "src/mahjong/version.mjs",
+  "src/mahjong/releaseAudit.mjs",
   "scripts/serve-static.mjs",
+  "scripts/release-audit.mjs",
+  "scripts/build-static-release.mjs",
   "sw.js",
 ];
 

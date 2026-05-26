@@ -1,4 +1,4 @@
-export const PWA_CACHE_VERSION = "tingjing-v1.9";
+export const PWA_CACHE_VERSION = "tingjing-v2.0";
 
 export const PWA_CORE_ASSETS = Object.freeze([
   "./",
@@ -23,6 +23,7 @@ export const PWA_CORE_ASSETS = Object.freeze([
   "./src/mahjong/productMode.mjs",
   "./src/mahjong/pwa.mjs",
   "./src/mahjong/random.mjs",
+  "./src/mahjong/releaseAudit.mjs",
   "./src/mahjong/review.mjs",
   "./src/mahjong/rulePacks.mjs",
   "./src/mahjong/rules.mjs",
@@ -41,6 +42,7 @@ export const PWA_CORE_ASSETS = Object.freeze([
   "./src/mahjong/tiles.mjs",
   "./src/mahjong/training.mjs",
   "./src/mahjong/ukeire.mjs",
+  "./src/mahjong/version.mjs",
   "./src/mahjong/visionTemplates.mjs",
 ]);
 

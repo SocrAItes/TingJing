@@ -1,6 +1,6 @@
-# TingJing 麻将策略教练 v1.9
+# TingJing 麻将策略教练 v2.0
 
-当前阶段在 v1.8 牌局时间线 / 长局复盘 / 统计面板 Beta 基础上，新增 PWA 离线应用 / 本地数据中心 / 发布稳定化能力：用户可以通过浏览器安装体验访问本地应用，用 Service Worker 缓存静态资源，并在本机统一查看、导出、导入、清理复盘、训练题、规则包、模板库、牌局时间线和 UI 设置。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
+当前阶段在 v1.9 PWA 离线应用 / 本地数据中心 Beta 基础上，新增发布稳定化能力：版本元数据、发布审计系统、静态发布构建、隐私说明文档、GitHub Pages 部署支持。用户可以通过浏览器安装体验访问本地应用，用 Service Worker 缓存静态资源，并在本机统一查看、导出、导入、清理复盘、训练题、规则包、模板库、牌局时间线和 UI 设置。系统默认仍以无花 34 种牌、港式/广东无花基础规则 Beta 为口径，同时可切换广东鸡平胡 1 Fan、广东 3 Fan 门槛训练、推倒胡训练等 Beta 规则包。
 
 ## 主链路
 
@@ -68,6 +68,14 @@
   - 支持一键导出全部本地数据、一键导入完整备份 JSON。
   - 支持按数据域清理，或二次确认后清理全部本地用户数据。
   - 全量备份不包含图片二进制、摄像头原图、`blob:` URL、`objectUrl` 或 Service Worker Cache 内容。
+- 发布稳定化（v2.0 新增）：
+  - 新增版本元数据模块 `src/mahjong/version.mjs`。
+  - 新增发布审计系统：禁止路径检查、外部引用检查、隐私风险检查、PWA 一致性检查、数据安全检查。
+  - 新增静态发布构建脚本 `scripts/build-static-release.mjs`，生成 `dist/` 目录用于 GitHub Pages 部署。
+  - 新增隐私说明文档 `PRIVACY.md`。
+  - 新增 `CHANGELOG.md` 版本变更记录。
+  - 新增 `.gitignore` 和 `.nojekyll`，支持 GitHub Pages 部署。
+  - UI 显示当前版本号和隐私提示。
 - 牌桌状态、自己 / 三家弃牌、对手明牌与全局可见牌统计。
 - 安全牌 / 危险牌判断、现物 / 生张 / 熟张 / 中张 / 字牌风险。
 - 对手花色倾向、碰碰胡倾向、字牌倾向。
@@ -291,6 +299,7 @@ node tests/imageRecognition.test.mjs
 node tests/cameraCapture.test.mjs
 node tests/sessionReplay.test.mjs
 node tests/pwaDataCenter.test.mjs
+node tests/releaseAudit.test.mjs
 
 node --check src/app.mjs
 node --check src/mahjong/engine.mjs
@@ -328,6 +337,8 @@ node --check src/mahjong/sessionReplay.mjs
 node --check src/mahjong/sessionStats.mjs
 node --check src/mahjong/pwa.mjs
 node --check src/mahjong/dataCenter.mjs
+node --check src/mahjong/version.mjs
+node --check src/mahjong/releaseAudit.mjs
 node --check sw.js
 ```
 
@@ -406,6 +417,30 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.9.ps1
 
 该脚本会验证 manifest、Service Worker 注册或可见提示、PWA / 数据中心区域、在线 / 离线状态、本地数据统计、完整备份导出 / 导入、错误 JSON 降级、按域清理、离线缓存清理，以及桌面 / 390px 小屏没有 body 级横向溢出。导出的完整备份 JSON 不应包含 base64、`blob:` 或 `objectUrl`。
 
+发布审计：
+
+```bash
+node scripts/release-audit.mjs
+```
+
+该脚本会检查禁止路径、外部引用、隐私风险、PWA 一致性和数据安全。
+
+静态发布构建：
+
+```bash
+node scripts/build-static-release.mjs
+```
+
+该脚本会将静态文件复制到 `dist/` 目录，用于 GitHub Pages 部署。
+
+v2.0 发布浏览器验证：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v2.0.ps1
+```
+
+该脚本会验证版本显示、隐私提示、发布审计通过、静态构建完整，以及桌面 / 390px 小屏没有 body 级横向溢出。
+
 ## 支持边界
 
 - 当前保存为本地浏览器存储，不支持云同步。
@@ -432,6 +467,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\browser-validate-v1.9.ps1
 - v1.9 Service Worker 只缓存静态应用资源，不缓存用户图片或本地数据。
 - v1.9 完整备份只导出 localStorage 用户数据，不包含 Service Worker Cache 内容。
 - v1.9 浏览器安装体验取决于具体浏览器。
+- v2.0 发布审计检查禁止路径、外部引用、隐私风险、PWA 一致性和数据安全。
+- v2.0 静态发布构建只复制本地静态文件到 dist/，不包含构建工具或第三方依赖。
+- v2.0 隐私说明文档描述当前数据处理方式，不构成法律承诺。
 - 示例场景用于训练和演示，会覆盖当前输入但不会修改复盘历史。
 - 七对 / 十三幺不支持已声明副露。
 - 暗杠不破坏门清，但作为已声明副露不参与七对 / 十三幺。

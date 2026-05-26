@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>听境 TingJing | PWA 本地数据中心 Beta v1.9</title>
+    <title>听境 TingJing | 发布稳定化 v2.0</title>
     <meta name="theme-color" content="#0f172a" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="styles.css" />
@@ -13,7 +13,7 @@
       <header class="page-header">
         <div>
           <p class="eyebrow">港式/广东无花基础规则 Beta</p>
-          <h1>听境 TingJing v1.5</h1>
+          <h1>听境 TingJing v2.0</h1>
         </div>
         <div class="summary-strip" aria-label="当前牌局摘要">
           <div>
@@ -578,7 +578,7 @@
 
           <section class="result-section collapsible-section" data-product-section="pwaDataCenter" aria-label="本地应用与数据中心 Beta">
             <div class="panel-head compact">
-              <h2>本地应用与数据中心 Beta</h2>
+              <h2>本地应用与数据中心 <span id="app-version-badge" class="pill neutral">v2.0</span></h2>
               <span id="pwa-status" class="pill neutral">检测中</span>
             </div>
             <div class="pwa-status-grid">
@@ -603,6 +603,7 @@
             </div>
             <textarea id="data-center-json-text" class="json-box" rows="7" placeholder="完整本地备份 JSON 会显示在这里；也可以粘贴备份后导入。"></textarea>
             <p class="hint">数据只保存在本机浏览器。备份不包含图片、摄像头原图、base64 或 blob URL；离线缓存和用户数据分开清理。</p>
+            <p class="hint" id="privacy-notice">听境是 local-first 本地应用，不包含云同步、账号系统或外部数据上传。所有数据保存在当前浏览器 localStorage 中。</p>
             <span id="data-center-status" class="pill neutral">等待操作</span>
           </section>
 
