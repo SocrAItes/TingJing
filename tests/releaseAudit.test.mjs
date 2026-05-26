@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, extname } from "node:path";
+import { execFileSync } from "node:child_process";
 import {
   auditForbiddenPaths,
   auditExternalReferences,
@@ -37,6 +38,15 @@ function readSourceFiles(fileList) {
     file: file.replace(/\\/g, "/"),
     content: readFileSync(file, "utf8"),
   }));
+}
+
+function getGitTrackedFiles() {
+  try {
+    const output = execFileSync("git", ["ls-files"], { encoding: "utf8", timeout: 10000 });
+    return output.split("\n").filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 const sourceFileExts = [".mjs", ".js", ".html", ".css"];
@@ -316,7 +326,10 @@ const sourceFiles = readSourceFiles(allFiles);
   const pwaContent = readFileSync("src/mahjong/pwa.mjs", "utf8");
   const manifestContent = readFileSync("manifest.webmanifest", "utf8");
 
-  const forbidden = auditForbiddenPaths(allFiles.map((f) => f.replace(/\\/g, "/")));
+  // Use git ls-files to catch previously tracked forbidden paths
+  const gitTracked = getGitTrackedFiles();
+  const fileListForForbidden = gitTracked.length > 0 ? gitTracked : allFiles.map((f) => f.replace(/\\/g, "/"));
+  const forbidden = auditForbiddenPaths(fileListForForbidden);
   assert.equal(forbidden.ok, true, `Real repo should have no forbidden paths: ${JSON.stringify(forbidden.violations)}`);
 
   const pwa = auditPwaConsistency({ swContent, pwaContent, manifestContent });

@@ -2,16 +2,12 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
+import { execFileSync } from "node:child_process";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, "..");
 
 const {
-  auditForbiddenPaths,
-  auditExternalReferences,
-  auditPrivacyRisks,
-  auditPwaConsistency,
-  auditDataSecurity,
   auditReleaseReadiness,
 } = await import("../src/mahjong/releaseAudit.mjs");
 
@@ -37,6 +33,15 @@ function collectFiles(dir, extensions, ignored = []) {
   return results;
 }
 
+function getGitTrackedFiles() {
+  try {
+    const output = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8", timeout: 10000 });
+    return output.split("\n").filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 const ignoredPaths = [".agents", ".claude", "artifacts", "dist", "node_modules", ".git"];
 const sourceExts = [".mjs", ".js", ".html", ".css"];
 
@@ -59,13 +64,14 @@ const swContent = readFileSync(join(root, "sw.js"), "utf8");
 const pwaContent = readFileSync(join(root, "src/mahjong/pwa.mjs"), "utf8");
 const manifestContent = readFileSync(join(root, "manifest.webmanifest"), "utf8");
 
-const fileList = allFiles
-  .map((f) => f.replace(/\\/g, "/").replace(root.replace(/\\/g, "/") + "/", ""));
+// Use git ls-files for forbidden path checks so ignored-but-tracked files are still caught.
+const gitTrackedFiles = getGitTrackedFiles();
+const fileListForForbidden = gitTrackedFiles.length > 0 ? gitTrackedFiles : allFiles.map((f) => f.replace(/\\/g, "/").replace(root.replace(/\\/g, "/") + "/", ""));
 
 console.log(`=== TingJing Release Audit v${APP_VERSION} ===\n`);
 
 const result = auditReleaseReadiness({
-  fileList,
+  fileList: fileListForForbidden,
   sourceFiles: sourceFiles.map(({ file, content }) => ({ file: file.replace(/\\/g, "/").replace(root.replace(/\\/g, "/") + "/", ""), content })),
   swContent,
   pwaContent,

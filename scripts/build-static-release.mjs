@@ -1,4 +1,4 @@
-import { mkdirSync, copyFileSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, copyFileSync, readFileSync, readdirSync, statSync, rmSync } from "node:fs";
 import { join, extname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
@@ -8,7 +8,6 @@ const root = join(__dirname, "..");
 const distDir = join(root, "dist");
 
 const { APP_VERSION } = await import("../src/mahjong/version.mjs");
-const { auditForbiddenPaths, auditReleaseReadiness } = await import("../src/mahjong/releaseAudit.mjs");
 
 const IGNORED_DIRS = [".git", ".agents", ".claude", "artifacts", "dist", "node_modules"];
 
@@ -29,20 +28,7 @@ function ensureDir(dir) {
 }
 
 function cleanDir(dir) {
-  let entries;
-  try { entries = readdirSync(dir); } catch { return; }
-  for (const entry of entries) {
-    const full = join(dir, entry);
-    try {
-      const stat = statSync(full);
-      if (stat.isDirectory()) {
-        cleanDir(full);
-        try { import("node:fs").then((fs) => fs.rmdirSync(full)); } catch {}
-      } else {
-        import("node:fs").then((fs) => fs.unlinkSync(full)).catch(() => {});
-      }
-    } catch {}
-  }
+  rmSync(dir, { recursive: true, force: true });
 }
 
 function collectSourceFiles(dir, extensions) {
