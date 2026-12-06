@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#176b55" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23176b55'/%3E%3Ctext x='20' y='29' text-anchor='middle' font-size='28' fill='%23fffdf4'%3E东%3C/text%3E%3C/svg%3E" />
+  <title>国标对局 · 听境 TingJing</title>
+  <link rel="stylesheet" href="/play-styles.css" />
+  <link rel="preload" href="/tile-art/tiles-ivory-48806e21e8e7.png" as="image" type="image/png" />
+  <style>
+    .mcr-app { --felt: oklch(0.39 0.065 167); --ivory: var(--tile-bg); --river-highlight: oklch(0.84 0.11 85); --copper: oklch(0.57 0.08 65); --ink-blue: oklch(0.43 0.065 245); --vermilion: oklch(0.49 0.11 32); background: oklch(0.965 0.012 85); }
+    [data-wind="0"] { --wind-color: oklch(0.53 0.09 80); } [data-wind="1"] { --wind-color: var(--vermilion); }
+    [data-wind="2"] { --wind-color: var(--ink-blue); } [data-wind="3"] { --wind-color: oklch(0.47 0.075 160); }
+    .mcr-app button, .mcr-app a { -webkit-tap-highlight-color: transparent; }
+    .mcr-header { min-height: 78px; padding: 14px 26px; display: flex; align-items: center; gap: 24px; border-bottom: 1px solid var(--line); }
+    .mcr-brand { font-size: 23px; font-weight: 800; color: var(--accent-strong); white-space: nowrap; }
+    .mcr-brand span { font-size: 19px; }
+    .mcr-header h1 { border-left: 1px solid var(--line); padding-left: 24px; font-size: 26px; }
+    .mcr-ready { margin-left: auto; display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; }
+    .mcr-ready::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    .mcr-navigation { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .mcr-button { min-height: 44px; padding: 10px 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); color: var(--ink); font-weight: 700; }
+    .mcr-button.primary-action { background: var(--accent-strong); color: var(--ivory); border-color: var(--accent-strong); }
+    .mcr-button:disabled { opacity: .45; cursor: default; }
+    .mcr-button:hover:not(:disabled) { border-color: var(--accent); }
+    .mcr-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; padding: 14px; max-width: 1800px; margin: auto; }
+    .mcr-table { position: relative; isolation: isolate; min-width: 0; height: max(760px, calc(100dvh - 110px)); max-height: 960px; border-radius: 22px; background: radial-gradient(ellipse at 48% 35%, oklch(0.45 0.07 170), var(--felt) 65%, oklch(0.32 0.055 180)); box-shadow: inset 0 0 0 2px var(--copper), inset 0 0 35px oklch(0.24 0.045 167 / .6); color: var(--ivory); overflow: hidden; }
+    .mcr-table::before { content: ""; position: absolute; inset: 14px; z-index: -1; pointer-events: none; border: 1px solid oklch(0.58 0.05 167 / .4); border-radius: 14px; }
+    .mcr-table::after { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .11; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='170'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='.5' d='M0 0h170v170H0z'/%3E%3C/svg%3E"); }
+    .seat-label { display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+    .wind-badge { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ivory); color: var(--wind-color, var(--accent-strong)); font-size: 23px; box-shadow: inset 0 0 0 3px oklch(0.88 0.02 110), 0 2px 5px oklch(0.2 0.01 160 / .25); }
+    .seat-west { position: absolute; left: 50%; top: 23px; transform: translateX(-50%); width: 60%; }
+    .seat-north, .seat-south { position: absolute; top: 26%; width: 120px; }
+    .seat-north { left: 27px; } .seat-south { right: 27px; }
+    .concealed { display: flex; justify-content: center; gap: 2px; }
+    .concealed span { flex: 0 1 28px; height: 40px; border: 1px solid oklch(0.76 0.035 85); border-radius: 4px; background: linear-gradient(105deg, var(--ivory), oklch(0.86 0.035 85)); box-shadow: 0 3px 0 oklch(0.68 0.035 85); }
+    .concealed svg { display: block; width: 100%; height: 100%; visibility: hidden; }
+    .mcr-app[data-tile-art="ready"] .concealed span { border: 0; background: transparent; box-shadow: none; }
+    .mcr-app[data-tile-art="ready"] .concealed svg { visibility: visible; }
+    .seat-north .concealed, .seat-south .concealed { flex-direction: column; align-items: center; }
+    .seat-north .concealed span, .seat-south .concealed span { width: 40px; flex: 0 0 22px; height: 22px; }
+    .revealed-hand { display: flex; justify-content: center; gap: 2px; }
+    .revealed-hand .mcr-tile { --tile-width: 27px; flex-shrink: 0; }
+    .seat-north .revealed-hand, .seat-south .revealed-hand { display: grid; grid-template-columns: repeat(3, 24px); gap: 3px; }
+    .seat-north .revealed-hand .mcr-tile, .seat-south .revealed-hand .mcr-tile { --tile-width: 24px; }
+    .river { display: grid; grid-template-columns: repeat(6, var(--river-width, 27px)); gap: 3px; justify-content: center; min-height: 40px; }
+    .river .mcr-tile { --tile-width: var(--river-width, 27px); }
+    .river-label { position: absolute; bottom: calc(100% + 7px); left: 0; color: var(--ivory); opacity: .8; font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+    .river-south .river-label { left: auto; right: 0; }
+    .river-west .river-label, .river-east .river-label { left: auto; right: calc(100% + 8px); bottom: auto; top: 2px; }
+    .river-empty { grid-column: 1 / -1; color: var(--ivory); opacity: .4; font-size: 11px; }
+    .river .latest-discard { outline: 2px solid var(--river-highlight); outline-offset: 1px; }
+    .latest-discard::after { content: "新"; position: absolute; top: -8px; right: -6px; min-width: 14px; padding: 1px 2px; border-radius: 3px; background: var(--river-highlight); color: var(--ink); font-size: 9px; font-weight: 800; line-height: 13px; text-align: center; }
+    .river-west { position: absolute; top: 146px; left: 50%; transform: translateX(-50%); }
+    .river-north, .river-south { position: absolute; top: 31%; grid-template-columns: repeat(3, var(--river-width, 27px)); }
+    .river-north { left: 16%; } .river-south { right: 16%; }
+    .river-east { position: absolute; bottom: 203px; left: 50%; transform: translateX(-50%); }
+    .mcr-tile { position: relative; display: inline-grid; place-items: center; padding: 0; min-width: 0; width: var(--tile-width, 27px); aspect-ratio: .68; border: 0; border-radius: 5px; background: transparent; box-shadow: none; filter: drop-shadow(0 2px 2px oklch(0.2 0.02 160 / .2)); vertical-align: middle; }
+    .mcr-tile svg { display: block; width: 100%; height: 100%; overflow: hidden; pointer-events: none; visibility: hidden; }
+    .flower-label { position: absolute; inset: 15% 0 20%; display: grid; place-content: center; color: var(--ink-blue); font-size: calc(var(--tile-width, 27px) * .4); font-weight: 700; line-height: 1.15; text-align: center; pointer-events: none; }
+    .tile-fallback { position: absolute; inset: 0; display: grid; place-items: center; border: 1px solid var(--tile-line); border-bottom: 3px solid var(--accent); border-radius: inherit; background: var(--ivory); color: var(--ink); font-size: calc(var(--tile-width, 27px) * .46); font-weight: 700; writing-mode: vertical-rl; text-orientation: upright; pointer-events: none; }
+    .mcr-app[data-tile-art="ready"] .mcr-tile svg { visibility: visible; }
+    .mcr-app[data-tile-art="ready"] .tile-fallback { display: none; }
+    button.mcr-tile { transition: transform 160ms ease-out, box-shadow 160ms ease-out; }
+    button.mcr-tile:hover:not(:disabled) { transform: translateY(-5px); }
+    button.mcr-tile[aria-pressed="true"] { transform: translateY(-10px); box-shadow: 0 0 0 3px oklch(0.75 0.12 154), 0 5px 5px oklch(0.2 0.02 160 / .3); }
+    button.mcr-tile:disabled { cursor: default; }
+    button.mcr-tile.recommended { outline: 2px solid var(--river-highlight); outline-offset: 2px; }
+    button.mcr-tile.recommended::after { content: "建议"; position: absolute; top: -12px; left: 50%; transform: translateX(-50%); padding: 2px 5px; border-radius: 4px; background: var(--river-highlight); color: var(--ink); font-size: 10px; line-height: 14px; white-space: nowrap; }
+    .mcr-app[data-reference="human"] button.mcr-tile.recommended::after { content: "原谱"; }
+    .mcr-tile:focus-visible { outline: 3px solid var(--ivory); outline-offset: 4px; }
+    .compass { --compass-size: 158px; --wind-size: calc(var(--compass-size) * .2); position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); width: var(--compass-size); height: var(--compass-size); aspect-ratio: 1; display: grid; grid-template: var(--wind-size) minmax(0, 1fr) var(--wind-size) / var(--wind-size) minmax(0, 1fr) var(--wind-size); padding: 7px; border: 2px solid var(--copper); border-radius: 10px; color: var(--ink); background: linear-gradient(135deg, oklch(0.98 0.018 90), oklch(0.87 0.035 85)); box-shadow: inset 0 0 0 2px oklch(0.97 0.025 90), inset 0 0 0 5px oklch(0.7 0.055 75 / .35), 0 4px 0 oklch(0.35 0.045 65), 0 8px 12px oklch(0.2 0.02 160 / .35); }
+    .compass::before { content: ""; position: absolute; inset: 7px; pointer-events: none; border: 1px solid oklch(0.65 0.065 75 / .5); border-radius: 3px; background: linear-gradient(45deg, transparent 49.5%, oklch(0.65 0.065 75 / .2) 50%, transparent 50.5%), linear-gradient(-45deg, transparent 49.5%, oklch(0.65 0.065 75 / .2) 50%, transparent 50.5%); }
+    .compass-wind { z-index: 1; font-size: clamp(16px, calc(var(--compass-size) * .15), 24px); font-weight: 800; text-align: center; line-height: var(--wind-size); border-radius: 4px; color: var(--wind-color); }
+    .compass-wind.active { background: var(--wind-color); color: var(--ivory); box-shadow: inset 0 0 0 1px oklch(0.98 0.02 90 / .6); }
+    .cw2 { grid-area: 1 / 2; } .cw3 { grid-area: 2 / 1; align-self: center; } .cw1 { grid-area: 2 / 3; align-self: center; } .cw0 { grid-area: 3 / 2; }
+    .compass-center { grid-area: 2 / 2; z-index: 1; align-self: center; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0; background: oklch(0.94 0.025 90); border: 1px solid oklch(0.75 0.045 80 / .5); border-radius: 3px; text-align: center; font-size: clamp(10px, calc(var(--compass-size) * .085), 14px); line-height: 1.4; }
+    .compass-center span, .compass-center strong { white-space: nowrap; }
+    .compass-center span { color: var(--copper); font-size: .9em; } .compass-center strong { font-size: 1em; font-variant-numeric: tabular-nums; }
+    .my-zone { position: absolute; bottom: 26px; left: 27px; right: 27px; }
+    .my-melds { display: flex; justify-content: flex-end; gap: 9px; min-height: 26px; margin-bottom: 12px; }
+    .meld-group { display: inline-flex; gap: 1px; } .meld-group .mcr-tile { --tile-width: 24px; }
+    .opponent-melds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
+    .opponent-melds .mcr-tile { --tile-width: 20px; }
+    .hand { display: flex; justify-content: center; gap: 4px; min-height: 78px; align-items: flex-end; padding: 10px 0 14px; }
+    .hand .mcr-tile { --tile-width: clamp(21px, 3.6vw, 54px); flex: 0 1 var(--tile-width); }
+    .hand .drawn { margin-left: 12px; }
+    .my-toolbar { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+    .my-toolbar .seat-label { margin: 0; white-space: nowrap; }
+    .turn-instruction { flex: 1; text-align: center; font-size: 14px; color: oklch(0.91 0.02 145); margin: 0; }
+    .table-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+    .table-actions .mcr-button { padding: 10px 18px; background: var(--ivory); }
+    .table-actions .primary-action { background: var(--accent-strong); border-color: var(--ivory); color: var(--ivory); }
+    .mcr-rail { min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; background: oklch(0.99 0.008 85); padding: 24px; }
+    .mcr-rail h2 { font-size: 22px; margin-bottom: 22px; }
+    .public-log { padding: 0; margin: 0; list-style: none; min-height: 248px; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+    .public-log li { display: flex; align-items: center; gap: 9px; min-height: 45px; border-bottom: 1px solid var(--line); font-size: 14px; }
+    .public-log .log-wind { color: var(--wind-color, var(--accent-strong)); font-weight: 800; }
+    .public-log [data-log-index] { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.5; }
+    .public-log .mcr-tile { flex-shrink: 0; }
+    .public-log .mcr-tile { --tile-width: 21px; margin: 4px 0; }
+    .public-log .quiet { color: var(--muted); border: 0; line-height: 1.7; }
+    .advice-section { border-top: 1px solid var(--line); margin-top: 25px; padding-top: 25px; }
+    .advice-section h2 { color: var(--ink-blue); }
+    .advice-content { min-height: 115px; display: flex; align-items: center; gap: 16px; }
+    .advice-content .mcr-tile { --tile-width: 62px; flex-shrink: 0; }
+    .advice-content strong { display: block; font-size: 20px; line-height: 1.5; }
+    .advice-content p { color: var(--muted); font-size: 13px; line-height: 1.7; margin: 7px 0 0; }
+    .advice-section > .mcr-button { margin-top: 16px; width: 100%; }
+    .mcr-footnote { margin-top: auto; padding-top: 26px; color: var(--muted); text-align: center; font-size: 13px; line-height: 1.8; }
+    .mcr-footnote p { margin-bottom: 2px; } .mcr-footnote a { color: var(--accent); }
+    .mcr-message { padding: 0 26px; margin: 0; min-height: 0; color: var(--danger); font-size: 14px; }
+    .mcr-message:not(:empty) { padding-top: 10px; }
+    .scores { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 14px 0; font-size: 14px; }
+    .score-win { color: var(--vermilion); } .score-loss { color: var(--ink-blue); }
+    .result-patterns { font-size: 13px; color: var(--muted); line-height: 1.7; }
+    .mcr-saves, .mcr-review { margin: 14px 14px 0; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .mcr-saves h2 { font-size: 18px; margin-bottom: 10px; }
+    .save-list { max-height: 260px; overflow-y: auto; }
+    .save-row { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .save-row:last-child { border: 0; } .save-row strong { display: block; font-size: 14px; }
+    .save-row span { color: var(--muted); font-size: 13px; }
+    .save-row .mcr-button { flex-shrink: 0; padding: 8px 16px; }
+    .mcr-review { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .mcr-review input { flex: 1; min-width: 110px; accent-color: var(--accent); }
+    .mcr-review strong { font-size: 14px; min-width: 125px; }
+    .mcr-review .mcr-button { padding: 8px 14px; }
+    .review-comparison { font-size: 14px; color: var(--accent-strong); line-height: 1.7; margin: 10px 0 0; }
+    .coach-details { margin-top: 14px; font-size: 13px; line-height: 1.7; }
+    .coach-details summary { cursor: pointer; color: var(--ink-blue); font-weight: 700; }
+    .coach-details[open] { max-height: 620px; overflow-y: auto; scrollbar-gutter: stable; }
+    .coach-details ul { padding-left: 18px; margin: 10px 0; } .coach-details li { margin-bottom: 7px; }
+    .coach-details .coach-candidate { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+    .coach-basis { color: var(--muted); font-size: 12px; line-height: 1.7; margin: 10px 0; }
+    .coach-details .coach-candidate { flex-wrap: wrap; }
+    .coach-candidate small { flex-basis: 100%; color: var(--muted); }
+    .coach-efficiency { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); }
+    .efficiency-title { font-weight: 700; margin: 0 0 6px; }
+    .efficiency-value { color: var(--accent-strong); font-weight: 800; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+    .efficiency-tiles { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
+    .efficiency-tile { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+    .efficiency-tile .mcr-tile { --tile-width: 22px; }
+    .efficiency-dead { opacity: .55; }
+    .efficiency-comparison { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 10px; }
+    .efficiency-wait { border-top: 1px solid var(--line); padding: 8px 0; }
+    .efficiency-wait p { margin: 4px 0; }
+    .efficiency-wait .fan-legal { color: var(--accent-strong); }
+    .efficiency-wait .fan-short { color: var(--vermilion); }
+    .efficiency-all { max-height: 280px; overflow-y: auto; margin-top: 8px; }
+    .efficiency-all p { border-top: 1px solid var(--line); padding: 6px 0; margin: 0; }
+    .coach-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .coach-overview { display: flex; gap: 20px; flex-wrap: wrap; margin: 12px 0; font-size: 14px; }
+    .coach-overview strong { font-size: 20px; color: var(--ink-blue); }
+    .coach-questions { max-height: 310px; overflow-y: auto; padding: 0; list-style: none; }
+    .coach-questions li { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+    .coach-questions li > span { flex: 1; min-width: 160px; font-size: 14px; }
+    .coach-questions .mcr-button { min-height: 38px; padding: 7px 12px; }
+    .coach-questions p { margin: 5px 0; font-size: 13px; line-height: 1.7; }
+    .coach-questions small { color: var(--muted); }
+    .coach-questions li[data-focus="true"] strong { color: var(--ink-blue); }
+    .coach-training-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+    .coach-training-tools select { min-height: 40px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface-soft); }
+    .practice-assessment { width: 100%; padding: 12px; border-left: 3px solid var(--ink-blue); background: var(--surface-soft); font-size: 14px; line-height: 1.7; }
+    .practice-controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .practice-controls p { flex-basis: 100%; font-size: 14px; margin: 0; color: var(--muted); }
+    .hand-image-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 14px 0; }
+    .hand-image-tools label { display: flex; flex-wrap: wrap; min-width: 0; max-width: 100%; gap: 7px; align-items: center; font-size: 14px; }
+    .hand-image-tools input[type="file"] { min-width: 0; max-width: 100%; }
+    .hand-image-tools input[type="number"] { width: 82px; }
+    .hand-image-tools input, .hand-image-tools select, .hand-image-slot select { min-height: 40px; max-width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; font: inherit; color: var(--ink); background: var(--surface); }
+    #hand-image-preview { display: block; max-width: 100%; max-height: 430px; width: auto; height: auto; margin: 12px auto; touch-action: none; cursor: crosshair; border: 1px solid var(--line); }
+    #hand-image-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 12px; margin: 18px 0; }
+    .hand-image-slot { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+    .hand-image-slot canvas { width: 54px; height: 80px; grid-row: 1 / 3; } .hand-image-slot label { min-width: 0; font-size: 12px; }
+    .hand-image-slot select { display: block; width: 100%; padding: 5px 2px; }
+    .hand-image-slot small { color: var(--muted); font-size: 11px; } .hand-image-slot .mcr-button { grid-column: 1 / 3; min-height: 34px; padding: 5px; font-size: 12px; }
+    .hand-image-check { display: flex; flex-wrap: wrap; gap: 14px; margin: 16px 0; font-size: 14px; }
+    #save-status { font-size: 12px; }
+    .replay-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 14px 0; }
+    .replay-tools label, .replay-viewpoint { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .replay-tools input { max-width: 100%; min-width: 0; font: inherit; }
+    .replay-tools select, .replay-viewpoint select { min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+    .replay-library-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    #replay-list .save-row > div { min-width: 0; }
+    #replay-list strong, #replay-list .replay-detail { overflow-wrap: anywhere; }
+    #replay-library .hint { margin-bottom: 0; line-height: 1.7; }
+    .seat-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #replay-context { width: 100%; margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+    #step-actions { padding: 0; margin: 8px 0; list-style: none; font-size: 14px; line-height: 1.9; }
+    [hidden] { display: none !important; }
+    @media (min-width: 1600px) { .mcr-layout { grid-template-columns: minmax(0, 1fr) 350px; } }
+    @media (max-width: 1050px) {
+      .mcr-layout { grid-template-columns: minmax(0, 1fr) 255px; gap: 10px; padding: 10px; }
+      .mcr-rail { padding: 20px; } .mcr-brand span { display: none; }
+      .seat-north { left: 15px; } .seat-south { right: 15px; }
+      .seat-north, .seat-south { width: 86px; } .seat-label { font-size: 13px; gap: 5px; }
+      .my-zone { left: 20px; right: 20px; } .my-toolbar { flex-wrap: wrap; }
+      .my-toolbar .turn-instruction { text-align: right; } .table-actions { width: 100%; }
+      .river-east { bottom: 234px; } .hand { gap: 3px; } .hand .drawn { margin-left: 7px; }
+      .compass { --compass-size: 130px; } .river-north { left: 19%; } .river-south { right: 19%; }
+    }
+    @media (max-width: 760px) {
+      .mcr-header { min-height: 66px; padding: 12px; gap: 8px; flex-wrap: wrap; }
+      .mcr-brand { font-size: 19px; } .mcr-header h1 { font-size: 21px; padding-left: 12px; }
+      .mcr-ready { font-size: 0; gap: 0; } .mcr-navigation { width: 100%; justify-content: flex-end; }
+      .mcr-navigation .mcr-button { padding: 9px 10px; font-size: 14px; }
+      .mcr-review { display: grid; grid-template-columns: 76px minmax(0, 1fr) 100px; gap: 8px; padding: 12px; margin: 8px 8px 0; }
+      .mcr-review .mcr-button { padding: 8px 10px; font-size: 13px; }
+      #review-position { grid-area: 1 / 1 / 2 / 3; min-width: 0; }
+      #review-return { grid-area: 1 / 3; } #review-prev { grid-area: 2 / 1; } #review-next { grid-area: 2 / 3; }
+      .mcr-review input { grid-area: 2 / 2; min-width: 0; width: 100%; }
+      .replay-viewpoint { grid-area: 3 / 1 / 4 / 4; justify-self: end; }
+      #replay-context { grid-column: 1 / 4; font-size: 12px; }
+      .replay-tools { gap: 10px; } .replay-tools > label:first-child { flex-wrap: wrap; }
+      .replay-tools input[type="file"] { width: 100%; }
+      .seat-name { max-width: 88px; } .seat-north .seat-name, .seat-south .seat-name { max-width: 58px; }
+      .mcr-layout { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+      .mcr-table { height: 760px; min-height: 760px; border-radius: 16px; }
+      .mcr-table::before { inset: 8px; } .seat-west { top: 18px; width: 72%; }
+      .seat-north, .seat-south { width: 60px; top: 24%; } .seat-north { left: 9px; } .seat-south { right: 9px; }
+      .seat-north .seat-label, .seat-south .seat-label { flex-direction: column; }
+      .seat-label { margin-bottom: 9px; } .wind-badge { width: 29px; height: 29px; font-size: 21px; }
+      .concealed span { height: 33px; flex-basis: 21px; } .seat-north .concealed span, .seat-south .concealed span { width: 29px; flex-basis: 16px; }
+      .revealed-hand .mcr-tile { --tile-width: 17px; }
+      .seat-north .revealed-hand, .seat-south .revealed-hand { grid-template-columns: repeat(2, 20px); gap: 2px; }
+      .seat-north .revealed-hand .mcr-tile, .seat-south .revealed-hand .mcr-tile { --tile-width: 20px; }
+      .river { grid-template-columns: repeat(6, 21px); gap: 2px; } .river .mcr-tile { --tile-width: 21px; }
+      .river-label { font-size: 10px; bottom: calc(100% + 5px); } .river-empty { font-size: 10px; }
+      .river-east .river-label { left: 0; right: auto; bottom: calc(100% + 5px); top: auto; }
+      .river-west { top: 112px; } .river-north, .river-south { top: 31%; grid-template-columns: repeat(2, 21px); }
+      .river-north { left: 21%; } .river-south { right: 21%; }
+      .river-north, .river-south { grid-template-columns: repeat(3, 15px); }
+      .river-north .mcr-tile, .river-south .mcr-tile { --tile-width: 15px; }
+      .river-west, .river-east { grid-template-columns: repeat(7, 17px); }
+      .river-west .mcr-tile, .river-east .mcr-tile { --tile-width: 17px; }
+      .compass { --compass-size: 116px; top: 45%; padding: 6px; }
+      .river-east { bottom: 260px; } .my-zone { left: 12px; right: 12px; bottom: 20px; }
+      .my-melds .mcr-tile { --tile-width: 17px; }
+      .hand { gap: 2px; min-height: 65px; } .hand .mcr-tile { --tile-width: calc((100vw - 76px) / 14); border-radius: 3px; }
+      .hand .drawn { margin-left: 5px; } .my-toolbar { gap: 9px; margin-top: 8px; }
+      .turn-instruction { font-size: 12px; } .table-actions .mcr-button { min-height: 44px; padding: 10px 18px; }
+      .mcr-rail { padding: 22px; } .public-log { min-height: 0; }
+      .mcr-rail h2 { font-size: 20px; margin-bottom: 12px; }
+      .mcr-footnote { padding-top: 22px; } .advice-content { min-height: 95px; }
+    }
+    @media (min-width: 761px) and (max-height: 900px) {
+      .has-long-rivers .river { --river-width: var(--dense-river-width); }
+      .has-long-rivers .compass { --compass-size: 108px; padding: 6px; }
+    }
+    @media (max-width: 760px) {
+      .has-long-rivers .compass { --compass-size: 108px; top: 40%; }
+    }
+    @media (prefers-reduced-motion: reduce) { .mcr-app *, .mcr-app *::before, .mcr-app *::after { transition: none !important; } }
+  </style>
+</head>
+<body class="mcr-app">
+  <header class="mcr-header">
+    <div class="mcr-brand">听境 <span>/ TingJing</span></div>
+    <h1>国标对局</h1>
+    <span id="service-status" class="mcr-ready" role="status">连接本地模型…</span>
+    <div class="mcr-navigation">
+    <button id="hand-input-toggle" class="mcr-button" type="button" aria-expanded="false" aria-controls="hand-input-panel" disabled>识别手牌</button>
+    <button id="replay-library-toggle" class="mcr-button" type="button" aria-expanded="false" aria-controls="replay-library" disabled>牌谱复盘</button>
+    <button id="history" class="mcr-button" type="button" aria-expanded="false" aria-controls="saved-games" disabled>对局记录</button>
+    <button id="new-game" class="mcr-button primary-action" type="button" disabled>新开一局</button>
+    </div>
+  </header>
+  <p id="message" class="mcr-message" role="alert"></p>
+  <section id="hand-input-panel" class="mcr-saves" aria-labelledby="hand-input-heading" hidden>
+    <div class="coach-head"><h2 id="hand-input-heading">识别与校正手牌</h2><button id="hand-image-close" class="mcr-button" type="button">收起</button></div>
+    <p class="coach-basis">选择横排13或14张门清手牌的截图／照片。图片在本机处理，核对后只保存牌面；本页按门清起手局面分析，可调整门风、圈风和摸牌。</p>
+    <div class="hand-image-tools"><label>手牌图片 <input id="hand-image-file" type="file" accept="image/png,image/jpeg,image/webp" /></label><label>照片张数 <select id="hand-image-count"><option value="14">14张</option><option value="13">13张</option></select></label><button id="hand-image-auto" class="mcr-button" type="button" disabled>自动定位手牌</button></div>
+    <canvas id="hand-image-preview" aria-label="手牌图片，可拖动框选手牌区域" hidden></canvas>
+    <details><summary>调整识别选区</summary><div class="hand-image-tools"><label>左 <input id="hand-region-x" type="number" min="0" value="0" /></label><label>上 <input id="hand-region-y" type="number" min="0" value="0" /></label><label>宽 <input id="hand-region-width" type="number" min="1" value="1" /></label><label>高 <input id="hand-region-height" type="number" min="1" value="1" /></label><button id="hand-image-cut" class="mcr-button" type="button" disabled>按选区识别</button></div></details>
+    <p id="hand-image-status" class="coach-basis" role="status">支持 PNG、JPEG、WebP，单张不超过8 MiB。反光、倾斜或不同牌面风格可能需要手动调整选区和逐张校正。</p>
+    <div id="hand-image-slots" aria-label="逐张核对牌面"></div>
+    <div class="hand-image-tools"><label id="hand-extra-label" hidden>补充摸牌 <select id="hand-extra-tile"></select></label><label id="hand-drawn-label">摸牌位置 <select id="hand-drawn-index"></select></label><label>门风 <select id="hand-seat"><option value="0">东</option><option value="1">南</option><option value="2">西</option><option value="3">北</option></select></label><label>圈风 <select id="hand-round"><option value="0">东</option><option value="1">南</option><option value="2">西</option><option value="3">北</option></select></label></div>
+    <div class="hand-image-check"><label><input id="hand-image-reviewed" type="checkbox" /> 我已逐张核对，确认张数和牌面正确</label><label><input id="hand-image-remember" type="checkbox" /> 记住本次牌面模板，仅保存在本机</label></div>
+    <div class="hand-image-tools"><button id="hand-image-analyze" class="mcr-button primary-action" type="button" disabled>确认并进入国标练习</button><button id="hand-image-clear-templates" class="mcr-button" type="button">清除本机识别模板</button></div>
+    <h3>最近的手牌练习</h3><div id="hand-study-list" class="save-list"></div>
+  </section>
+  <section id="saved-games" class="mcr-saves" aria-labelledby="saves-heading" hidden>
+    <h2 id="saves-heading">对局存档</h2><div id="save-list" class="save-list"></div>
+  </section>
+  <section id="replay-library" class="mcr-saves" aria-labelledby="replay-library-heading" hidden>
+    <div class="replay-library-head"><h2 id="replay-library-heading">牌谱复盘</h2><span id="replay-count" class="hint"></span></div>
+    <p class="hint">选择高分参赛者牌谱回看或训练，也可导入 Botzone 牌谱、查看边界案例。</p>
+    <div class="replay-tools">
+      <label>牌谱文件 <input id="replay-file" type="file" accept=".json,.jsonl,.gz,application/json,application/gzip" /></label>
+      <button id="replay-import" class="mcr-button" type="button" disabled>导入牌谱</button>
+      <span class="hint">支持 JSON / JSONL / gzip，解压后不超过 8 MiB</span>
+    </div>
+    <div class="replay-tools">
+      <label>来源 <select id="replay-source"><option value="all">全部牌谱</option><option value="human">高分参赛者牌谱</option><option value="golden">边界案例</option><option value="imported">已导入</option></select></label>
+      <label>参考选手 <select id="replay-player"><option value="">全部选手</option></select></label>
+      <label>打法案例 <select id="replay-style"><option value="">全部打法案例</option></select></label>
+      <label>案例标签 <select id="replay-tag"><option value="">全部标签</option></select></label>
+    </div>
+    <p id="replay-player-summary" class="hint" hidden></p>
+    <p id="replay-status" class="hint" role="status"></p>
+    <div id="replay-list" class="save-list" aria-label="可回看的牌谱"></div>
+  </section>
+  <nav id="review-controls" class="mcr-review" aria-label="复盘步骤" hidden>
+    <strong id="review-position">复盘</strong>
+    <button id="review-prev" class="mcr-button" type="button">上一步</button>
+    <input id="review-index" type="range" min="0" value="0" aria-label="选择复盘决策" />
+    <button id="review-next" class="mcr-button" type="button">下一步</button>
+    <label id="review-seat-label" class="replay-viewpoint" hidden>手牌视角 <select id="review-seat"><option value="0">东家</option><option value="1">南家</option><option value="2">西家</option><option value="3">北家</option></select></label>
+    <button id="review-return" class="mcr-button" type="button">返回当前局</button>
+    <button id="coach-open-review" class="mcr-button" type="button">教练复盘</button>
+    <p id="replay-context" hidden></p>
+  </nav>
+  <section id="coach-panel" class="mcr-saves" aria-labelledby="coach-heading" hidden>
+    <div class="coach-head"><h2 id="coach-heading">国标教练复盘</h2><button id="coach-close" class="mcr-button" type="button">收起</button></div>
+    <div id="coach-overview" class="coach-overview"></div><p id="coach-topics" class="coach-basis"></p>
+    <p id="coach-source" class="coach-basis"></p>
+    <div class="coach-training-tools"><label>复盘范围 <select id="coach-filter"><option value="focus">牌效重点</option><option value="shanten">向听取舍</option><option value="ukeire">进张比较</option><option value="eight-fan">八番条件</option><option value="dead-wait">可见余量</option><option value="win-opportunity">成胡机会</option><option value="all">全部决策</option></select></label><button id="coach-start" class="mcr-button primary-action" type="button">开始针对训练</button></div>
+    <p id="coach-empty" class="coach-basis" role="status" hidden>本局没有符合当前筛选的重点。可切换“全部决策”自由回看与练习。</p>
+    <ol id="coach-questions" class="coach-questions" aria-label="复盘与针对训练"></ol>
+  </section>
+  <nav id="practice-controls" class="mcr-saves practice-controls" aria-label="针对训练" hidden>
+    <strong id="practice-position">针对训练</strong><button id="practice-retry" class="mcr-button" type="button">再练一次</button><button id="practice-next" class="mcr-button" type="button">下一题</button><button id="practice-return" class="mcr-button" type="button">返回复盘</button>
+    <p id="practice-prompt"></p>
+    <p id="practice-assessment" class="practice-assessment" role="status" hidden></p>
+  </nav>
+  <section id="record-source" class="mcr-saves" aria-labelledby="record-source-heading" hidden>
+    <h2 id="record-source-heading">牌谱来源与参考席位</h2><p id="record-source-summary"></p>
+    <p><a id="record-original" target="_blank" rel="noopener noreferrer">原平台牌谱</a> · <a id="record-archive" target="_blank" rel="noopener noreferrer">固定版本存档</a> · <a id="record-roster" target="_blank" rel="noopener noreferrer">赛事名册依据</a> · <a id="record-rank" target="_blank" rel="noopener noreferrer">归档成绩依据</a> · <a id="record-profile" target="_blank" rel="noopener noreferrer">账号档案</a></p>
+    <p id="record-style-summary" class="hint"></p>
+    <details class="coach-details"><summary>核验范围与规则说明</summary><p id="record-source-caveat" class="coach-basis"></p></details>
+  </section>
+  <main class="mcr-layout">
+    <section class="mcr-table" aria-label="四人国标麻将牌桌" id="table">
+      <div class="seat-west"><div class="seat-label"><span class="wind-badge" id="wind-2">西</span><span id="name-2" class="seat-name">kdens3</span></div><div id="backs-2" class="concealed" aria-label="西家暗手"></div><div id="melds-2" class="opponent-melds"></div></div>
+      <div class="seat-north"><div class="seat-label"><span class="wind-badge" id="wind-3">北</span><span id="name-3" class="seat-name">kdens3</span></div><div id="backs-3" class="concealed" aria-label="北家暗手"></div><div id="melds-3" class="opponent-melds"></div></div>
+      <div class="seat-south"><div class="seat-label"><span class="wind-badge" id="wind-1">南</span><span id="name-1" class="seat-name">kdens3</span></div><div id="backs-1" class="concealed" aria-label="南家暗手"></div><div id="melds-1" class="opponent-melds"></div></div>
+      <div id="river-2" class="river river-west" aria-label="西家弃牌"></div>
+      <div id="river-3" class="river river-north" aria-label="北家弃牌"></div>
+      <div id="river-1" class="river river-south" aria-label="南家弃牌"></div>
+      <div id="river-0" class="river river-east" aria-label="你的弃牌"></div>
+      <div class="compass" aria-label="圈风与剩余牌数">
+        <span class="compass-wind cw2" data-seat="2">西</span><span class="compass-wind cw3" data-seat="3">北</span>
+        <div id="compass-center" class="compass-center"><span id="round-wind">东风圈</span><strong id="round-status">准备开局</strong></div>
+        <span class="compass-wind cw1" data-seat="1">南</span><span class="compass-wind cw0" data-seat="0">东</span>
+      </div>
+      <div class="my-zone">
+        <div id="melds-0" class="my-melds" aria-label="你的副露"></div>
+        <div id="hand" class="hand" aria-label="你的手牌"></div>
+        <div class="my-toolbar">
+          <div class="seat-label"><span id="wind-0" class="wind-badge">东</span><span id="name-0" class="seat-name">东家 · 你</span></div>
+          <p id="turn-instruction" class="turn-instruction" role="status">点击“新开一局”，开始练习</p>
+          <div id="actions" class="table-actions"></div>
+        </div>
+      </div>
+    </section>
+    <aside class="mcr-rail" aria-label="牌局记录与模型建议">
+      <section aria-labelledby="log-heading"><h2 id="log-heading">公共记录</h2><ol id="public-log" class="public-log"><li class="quiet">开局后显示各家的公开动作。</li></ol></section>
+      <section class="advice-section" aria-labelledby="advice-heading">
+        <h2 id="advice-heading">策略建议</h2>
+        <div id="advice-content" class="advice-content"><p>先开一局，再查看模型的动作选择。</p></div>
+        <ol id="step-actions" hidden></ol>
+        <div id="scores" class="scores" hidden></div><p id="patterns" class="result-patterns" hidden></p>
+        <button id="hint" class="mcr-button" type="button" disabled>查看建议</button>
+        <p id="review-comparison" class="review-comparison" hidden></p>
+        <details id="coach-details" class="coach-details" hidden><summary>国标牌效、八番与候选偏好</summary><div id="coach-efficiency"></div><ul id="coach-facts"></ul><div id="coach-candidates"></div><p id="coach-basis" class="coach-basis"></p></details>
+        <button id="coach-game" class="mcr-button" type="button" hidden>教练复盘与训练</button>
+        <button id="review-game" class="mcr-button" type="button" hidden>复盘本局</button>
+        <button id="export" class="mcr-button" type="button" hidden>导出整局牌谱</button>
+      </section>
+      <footer class="mcr-footnote"><p id="tile-art-status" role="status">牌面加载中…</p><p id="save-status" role="status">每步自动保存，重启后可继续</p><p id="rules-note">国标 · 无花 · 8番起和</p><p id="opponents-note">三家对手：IJCAI 公开策略 kdens3</p><a href="/health" target="_blank" rel="noopener">查看模型版本</a></footer>
+    </aside>
+  </main>
+  <script type="module" src="/play.mjs"></script>
+</body>
+</html>

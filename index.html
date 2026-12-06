@@ -3,7 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>听境 TingJing | 性能优化 v1.2.1</title>
+    <title>听境 TingJing | 发布稳定化 v2.0</title>
+    <meta name="theme-color" content="#0f172a" />
+    <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -11,7 +13,7 @@
       <header class="page-header">
         <div>
           <p class="eyebrow">港式/广东无花基础规则 Beta</p>
-          <h1>听境 TingJing v1.2.1</h1>
+          <h1>听境 TingJing v2.0</h1>
         </div>
         <div class="summary-strip" aria-label="当前牌局摘要">
           <div>
@@ -28,6 +30,28 @@
           </div>
         </div>
       </header>
+
+      <section class="product-workflow" aria-label="产品模式与引导">
+        <div class="mode-card">
+          <span class="eyebrow">使用模式</span>
+          <div class="mode-toggle" role="group" aria-label="切换显示模式">
+            <button id="ui-mode-beginner" type="button" data-ui-mode="beginner">新手模式</button>
+            <button id="ui-mode-expert" type="button" data-ui-mode="expert">专家模式</button>
+          </div>
+        </div>
+        <div id="workflow-guide" class="workflow-guide" data-guide-step="empty-hand">
+          <strong>先录入手牌</strong>
+          <span>请先录入 13 或 14 张暗手牌。</span>
+        </div>
+        <div class="example-card">
+          <label class="select-row">
+            <span>示例场景</span>
+            <select id="example-scenario-select"></select>
+          </label>
+          <button id="load-example-button" class="text-action" type="button">加载示例</button>
+          <p id="example-scenario-description" class="hint">选择一个典型场景快速体验。</p>
+        </div>
+      </section>
 
       <section class="layout">
         <section class="input-panel" aria-label="牌局输入">
@@ -66,7 +90,108 @@
             <div id="hand-rack" class="hand-rack empty">请选择暗手牌</div>
           </div>
 
-          <section class="table-panel" aria-label="牌桌状态">
+          <section class="image-input-panel collapsible-section" data-product-section="imageInput" aria-label="图片录牌 Beta">
+            <div class="panel-head compact">
+              <div>
+                <h2>图片录牌 Beta</h2>
+                <span class="hint">本地预览图片或拍照，手动校正牌面；可用本机模板做半自动识别。</span>
+              </div>
+              <span id="image-input-status" class="pill neutral">等待图片</span>
+            </div>
+            <div class="image-input-grid">
+              <div class="image-upload-card">
+                <div class="camera-capture-card">
+                  <div class="camera-head">
+                    <div>
+                      <strong>摄像头拍照 Beta</strong>
+                      <span class="hint">画面只在本地浏览器使用，不上传、不保存原图。</span>
+                    </div>
+                    <span id="camera-support-status" class="pill neutral">检测中</span>
+                  </div>
+                  <div class="camera-preview-frame">
+                    <video id="camera-video" playsinline muted hidden></video>
+                    <img id="camera-captured-preview" alt="摄像头拍照预览" hidden />
+                    <span>打开摄像头后在这里预览。</span>
+                  </div>
+                  <div class="camera-actions">
+                    <button id="open-camera-button" class="text-action" type="button">打开摄像头</button>
+                    <button id="switch-camera-button" class="text-action" type="button">切换前/后</button>
+                    <button id="capture-photo-button" class="primary-action" type="button" disabled>拍照</button>
+                    <button id="use-camera-photo-button" class="text-action" type="button" disabled>使用照片</button>
+                    <button id="retake-photo-button" class="text-action" type="button">重拍</button>
+                    <button id="stop-camera-button" class="text-action" type="button" disabled>关闭摄像头</button>
+                  </div>
+                  <div class="door-row">
+                    <span id="camera-status" class="pill neutral">等待开启</span>
+                    <span id="camera-facing-mode" class="hint">后置优先</span>
+                  </div>
+                  <div id="camera-meta" class="image-meta empty">移动端会优先请求后置摄像头；真实拍照需要浏览器权限和安全上下文。</div>
+                </div>
+                <label class="select-row">
+                  <span>上传图片</span>
+                  <input id="image-file-input" type="file" accept="image/png,image/jpeg,image/webp" />
+                </label>
+                <div id="image-preview-frame" class="image-preview-frame empty">
+                  <span>图片只在浏览器本地预览，不上传、不保存原图。</span>
+                  <img id="image-preview" alt="手牌图片预览" hidden />
+                </div>
+                <div id="image-meta" class="image-meta empty">支持 PNG / JPEG / WebP，单张不超过 8MB。</div>
+              </div>
+              <div class="image-slot-controls">
+                <label class="select-row">
+                  <span>槽位数量</span>
+                  <select id="image-slot-count">
+                    <option value="13">13 张</option>
+                    <option value="14" selected>14 张</option>
+                  </select>
+                </label>
+                <label class="select-row expert-only">
+                  <span>应用目标</span>
+                  <select id="image-slot-target">
+                    <option value="concealedHand">我的暗手</option>
+                    <option value="myDiscards">我的弃牌</option>
+                    <option value="leftDiscards">上家弃牌</option>
+                    <option value="oppositeDiscards">对家弃牌</option>
+                    <option value="rightDiscards">下家弃牌</option>
+                  </select>
+                </label>
+                <label class="select-row expert-only">
+                  <span>应用方式</span>
+                  <select id="image-apply-mode">
+                    <option value="replace" selected>替换目标区域</option>
+                    <option value="merge">合并到目标区域</option>
+                  </select>
+                </label>
+                <div class="action-row compact-actions">
+                  <button id="image-generate-slots-button" class="text-action" type="button">生成手牌槽</button>
+                  <button id="image-apply-button" class="primary-action" type="button">应用到当前手牌</button>
+                  <button id="image-clear-button" class="text-action" type="button">清空图片录入</button>
+                </div>
+                <div class="template-toolbar">
+                  <strong id="vision-template-summary">本地模板：0 个，覆盖 0 种牌。</strong>
+                  <div class="action-row compact-actions">
+                    <button id="add-all-templates-button" class="text-action" type="button">批量加入已校正牌槽</button>
+                    <button id="recognize-image-slots-button" class="primary-action" type="button">识别当前牌槽</button>
+                    <button id="apply-high-confidence-button" class="text-action" type="button">应用高置信度结果</button>
+                  </div>
+                </div>
+                <div class="template-io expert-only">
+                  <div class="action-row compact-actions">
+                    <button id="export-vision-templates-button" class="text-action" type="button">导出模板</button>
+                    <button id="import-vision-templates-button" class="text-action" type="button">导入模板</button>
+                    <button id="clear-vision-templates-button" class="text-action danger-action" type="button">清空模板</button>
+                  </div>
+                  <textarea id="vision-template-json" rows="4" placeholder="模板库 JSON；只包含小型 fingerprint，不包含原图。"></textarea>
+                </div>
+                <div id="vision-template-status" class="table-errors empty">当前为本地模板匹配 Beta，不上传图片，也不保存原图。</div>
+                <p class="hint">当前不是完整自动 OCR；低置信度结果必须人工确认。</p>
+              </div>
+            </div>
+            <div id="image-input-errors" class="table-errors empty">上传图片后可生成 13 / 14 个横向牌槽。</div>
+            <div id="image-slot-list" class="image-slot-list empty">暂无牌槽。</div>
+          </section>
+
+          <section class="table-panel collapsible-section" data-product-section="tableState" aria-label="牌桌状态">
             <div class="panel-head compact">
               <h2>牌桌状态</h2>
               <button id="clear-table-button" class="text-action" type="button">清空桌面</button>
@@ -155,9 +280,30 @@
           <section class="rules-panel" aria-label="规则配置">
             <div class="panel-head compact">
               <h2>基础规则</h2>
-              <span class="pill neutral">flowers=false</span>
+              <span id="rule-pack-status" class="pill neutral">规则包</span>
             </div>
-            <div class="rules-grid">
+            <label class="select-row">
+              <span>规则包</span>
+              <select id="rule-pack-select">
+                <option value="manual">当前手动配置</option>
+              </select>
+            </label>
+            <div id="rule-pack-summary" class="legality-card empty">选择规则包后显示最低番、鸡糊、七对、十三幺、自摸和门清配置。</div>
+            <div class="review-form rule-pack-form expert-only">
+              <label class="select-row">
+                <span>自定义名称</span>
+                <input id="custom-rule-label" type="text" placeholder="例如：家规 1 Fan 训练" />
+              </label>
+              <label class="review-note-row">
+                <span>说明</span>
+                <textarea id="custom-rule-description" rows="2" placeholder="记录这套桌规的训练口径"></textarea>
+              </label>
+              <div class="action-row compact-actions">
+                <button id="save-rule-pack-button" class="text-action" type="button">另存为自定义规则包</button>
+                <button id="delete-rule-pack-button" class="text-action" type="button">删除自定义规则包</button>
+              </div>
+            </div>
+            <div class="rules-grid expert-only">
               <label class="toggle-row">
                 <input id="allow-chicken" type="checkbox" checked />
                 <span>允许鸡糊</span>
@@ -173,6 +319,10 @@
               <label class="toggle-row">
                 <input id="quad-as-pairs" type="checkbox" checked />
                 <span>四张算两对</span>
+              </label>
+              <label class="toggle-row">
+                <input id="self-draw-adds-fan" type="checkbox" />
+                <span>自摸加番</span>
               </label>
               <label class="toggle-row">
                 <input id="concealed-adds-fan" type="checkbox" />
@@ -251,7 +401,7 @@
             <div id="wait-detail" class="wait-detail empty">听牌或候选弃牌进入听牌后，显示每张胡牌是否合法。</div>
           </section>
 
-          <section class="result-section" aria-label="蒙特卡洛模拟">
+          <section class="result-section collapsible-section" data-product-section="simulation" aria-label="蒙特卡洛模拟">
             <div class="panel-head compact">
               <h2>蒙特卡洛模拟</h2>
               <span id="simulation-status-pill" class="pill neutral">未运行</span>
@@ -299,7 +449,7 @@
             <div id="simulation-summary" class="legality-card empty">当前模拟为自家牌效抽样，不包含完整四家博弈和真实对手策略。先计算候选弃牌，再运行模拟。</div>
           </section>
 
-          <section class="result-section" aria-label="复盘保存">
+          <section class="result-section collapsible-section" data-product-section="reviewSave" aria-label="复盘保存">
             <div class="panel-head compact">
               <h2>复盘保存</h2>
               <span id="review-save-status" class="pill neutral">未保存</span>
@@ -345,7 +495,7 @@
             <div id="review-result" class="legality-card empty">选择实际弃牌并生成复盘后，这里会显示评分、差异、风险提醒和错过机会。</div>
           </section>
 
-          <section class="result-section" aria-label="复盘历史">
+          <section class="result-section collapsible-section" data-product-section="reviewHistory" aria-label="复盘历史">
             <div class="panel-head compact">
               <h2>复盘历史</h2>
               <span class="pill neutral">本地保存</span>
@@ -353,7 +503,7 @@
             <div id="review-list" class="history-list empty">还没有复盘。保存当前场景后会出现在这里。</div>
           </section>
 
-          <section class="result-section" aria-label="训练题库">
+          <section class="result-section collapsible-section" data-product-section="training" aria-label="训练题库">
             <div class="panel-head compact">
               <h2>训练题库</h2>
               <span class="pill neutral">复盘生成</span>
@@ -372,7 +522,92 @@
             <div id="training-result" class="legality-card empty">提交答案后显示解析。</div>
           </section>
 
-          <section class="result-section" aria-label="数据导入导出">
+          <section class="result-section collapsible-section" data-product-section="sessionReplay" aria-label="牌局时间线 Beta">
+            <div class="panel-head compact">
+              <h2>牌局时间线 Beta</h2>
+              <span id="session-status" class="pill neutral">未保存</span>
+            </div>
+            <div class="review-form session-controls">
+              <label class="select-row">
+                <span>牌局标题</span>
+                <input id="session-title" type="text" placeholder="练习局 1" />
+              </label>
+              <label class="select-row">
+                <span>已保存牌局</span>
+                <select id="session-select">
+                  <option value="">暂无已保存牌局</option>
+                </select>
+              </label>
+              <div class="session-actions">
+                <button id="new-session-button" class="text-action" type="button">新建牌局</button>
+                <button id="save-session-button" class="text-action" type="button">保存牌局</button>
+                <button id="open-session-button" class="text-action" type="button">打开牌局</button>
+                <button id="delete-session-button" class="text-action" type="button">删除牌局</button>
+              </div>
+            </div>
+            <div class="review-form session-record-row">
+              <label class="select-row">
+                <span>对象</span>
+                <select id="session-actor-select">
+                  <option value="left">上家</option>
+                  <option value="opposite">对家</option>
+                  <option value="right">下家</option>
+                  <option value="self">我</option>
+                </select>
+              </label>
+              <label class="select-row">
+                <span>牌</span>
+                <select id="session-tile-select"></select>
+              </label>
+              <div class="session-actions">
+                <button id="record-self-discard-button" class="primary-action simulation-action" type="button">记录我打出</button>
+                <button id="record-opponent-discard-button" class="text-action" type="button">记录对手弃牌</button>
+                <button id="record-analysis-button" class="text-action" type="button">记录当前分析</button>
+                <button id="undo-session-button" class="text-action" type="button">撤销</button>
+                <button id="redo-session-button" class="text-action" type="button">重做</button>
+              </div>
+            </div>
+            <div id="session-stats-panel" class="session-stats-panel empty">记录分析事件后生成统计。</div>
+            <div id="session-timeline-list" class="history-list empty">还没有时间线事件。记录打牌或分析后会出现在这里。</div>
+            <div class="review-form io-actions expert-only">
+              <button id="export-session-button" class="text-action" type="button">导出牌局 JSON</button>
+              <button id="import-session-button" class="text-action" type="button">导入牌局 JSON</button>
+            </div>
+            <textarea id="session-json-text" class="json-box expert-only" rows="5" placeholder="整局牌谱 JSON 会显示在这里，也可以粘贴后导入。"></textarea>
+          </section>
+
+          <section class="result-section collapsible-section" data-product-section="pwaDataCenter" aria-label="本地应用与数据中心 Beta">
+            <div class="panel-head compact">
+              <h2>本地应用与数据中心 <span id="app-version-badge" class="pill neutral">v2.0</span></h2>
+              <span id="pwa-status" class="pill neutral">检测中</span>
+            </div>
+            <div class="pwa-status-grid">
+              <span id="pwa-online-status" class="pill neutral">网络状态</span>
+              <span id="pwa-sw-status" class="pill neutral">Service Worker</span>
+              <span id="pwa-cache-status" class="pill neutral">离线缓存</span>
+            </div>
+            <div class="review-form io-actions">
+              <button id="pwa-install-button" class="text-action" type="button">浏览器菜单安装</button>
+              <button id="pwa-clear-cache-button" class="text-action" type="button">清理离线缓存</button>
+              <button id="export-all-data-button" class="primary-action simulation-action" type="button">导出全部本地数据</button>
+              <button id="import-all-data-button" class="text-action" type="button">导入完整备份 JSON</button>
+            </div>
+            <div id="local-data-summary" class="local-data-summary empty">正在读取本地数据统计。</div>
+            <div class="review-form io-actions expert-only">
+              <label class="select-row">
+                <span>清理数据域</span>
+                <select id="clear-data-domain-select"></select>
+              </label>
+              <button id="clear-data-domain-button" class="text-action danger-action" type="button">清理所选数据</button>
+              <button id="clear-all-local-data-button" class="text-action danger-action" type="button">清理全部本地数据</button>
+            </div>
+            <textarea id="data-center-json-text" class="json-box" rows="7" placeholder="完整本地备份 JSON 会显示在这里；也可以粘贴备份后导入。"></textarea>
+            <p class="hint">数据只保存在本机浏览器。备份不包含图片、摄像头原图、base64 或 blob URL；离线缓存和用户数据分开清理。</p>
+            <p class="hint" id="privacy-notice">听境是 local-first 本地应用，不包含云同步、账号系统或外部数据上传。所有数据保存在当前浏览器 localStorage 中。</p>
+            <span id="data-center-status" class="pill neutral">等待操作</span>
+          </section>
+
+          <section class="result-section collapsible-section" data-product-section="dataIo" aria-label="数据导入导出">
             <div class="panel-head compact">
               <h2>数据导入 / 导出</h2>
               <span id="data-io-status" class="pill neutral">未操作</span>
@@ -384,7 +619,7 @@
             <textarea id="review-json-text" class="json-box" rows="7" placeholder="导出的 JSON 会显示在这里，也可以粘贴 JSON 后导入。"></textarea>
           </section>
 
-          <section class="result-section">
+          <section class="result-section collapsible-section" data-product-section="candidates">
             <div class="panel-head compact">
               <h2>候选弃牌评分</h2>
               <span id="candidate-total" class="pill neutral">0 项</span>

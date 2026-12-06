@@ -1,1 +1,9 @@
+.agents/
+.claude/
 artifacts/
+dist/
+node_modules/
+__pycache__/
+.venv-mcr/
+.DS_Store
+._*

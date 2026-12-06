@@ -54,6 +54,7 @@ export function createTrainingQuestionFromSnapshot(snapshot, options = {}) {
       concealedHand: [...(snapshot?.state?.concealedHand ?? [])],
       selfMelds: clonePlain(snapshot?.state?.selfMelds ?? []),
       tableState: clonePlain(snapshot?.state?.tableState ?? {}),
+      rulePackId: snapshot?.state?.rulePackId ?? null,
       ruleConfig: clonePlain(snapshot?.state?.ruleConfig ?? {}),
     },
     answer: {

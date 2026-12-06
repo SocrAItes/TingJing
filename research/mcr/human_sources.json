@@ -1,0 +1,633 @@
+{
+  "version": 2,
+  "recordRevision": "324968d5f0176597b3d07ff090a3b9146a86c56b",
+  "qualificationRevision": "08dc3b425dfea93e3caa5f4951019eb33e696157",
+  "minimumElo": 2400,
+  "minimumRounds": 500,
+  "players": [
+    {
+      "name": "alaya23",
+      "playerId": "gaHB4QjF",
+      "profileFile": "player-alaya23.json"
+    },
+    {
+      "name": "吴下阿濛",
+      "playerId": "A6F2TJZs",
+      "profileFile": "player-wuxia.json"
+    },
+    {
+      "name": "sdmt",
+      "playerId": "XZE4kPHS",
+      "profileFile": "player-sdmt.json"
+    },
+    {
+      "name": "zumgze",
+      "playerId": "L5WHYd7E",
+      "profileFile": "player-zumgze.json"
+    }
+  ],
+  "selections": [
+    {
+      "playerId": "gaHB4QjF",
+      "indexFile": "session-history_20260107.json",
+      "sessionId": "E2rVk7uC"
+    },
+    {
+      "playerId": "gaHB4QjF",
+      "indexFile": "session-history_20260107.json",
+      "sessionId": "c7AWQEJa"
+    },
+    {
+      "playerId": "A6F2TJZs",
+      "indexFile": "session-history_20250915_20250918.json",
+      "sessionId": "0muQ9p4S"
+    },
+    {
+      "playerId": "A6F2TJZs",
+      "indexFile": "session-history_20250915_20250918.json",
+      "sessionId": "PFLotuVv"
+    },
+    {
+      "playerId": "XZE4kPHS",
+      "indexFile": "session-history_20260105.json",
+      "sessionId": "rRbkrm06"
+    },
+    {
+      "playerId": "XZE4kPHS",
+      "indexFile": "session-history_20260105.json",
+      "sessionId": "83qanxXE"
+    },
+    {
+      "playerId": "L5WHYd7E",
+      "indexFile": "session-history_20260108.json",
+      "sessionId": "DF6ef9sg"
+    },
+    {
+      "playerId": "L5WHYd7E",
+      "indexFile": "session-history_20260108.json",
+      "sessionId": "Y7YZz8f2"
+    }
+  ],
+  "files": {
+    "player-alaya23.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/player/gaHB4QjF.json",
+      "sha256": "b7929915f16253b7f0047606e1041cf9c06f52854b04ed8535dba1efb819085d"
+    },
+    "rank.csv": {
+      "sha256": "6e9205c50faca865a167e254d3ab14fdf1e7b0bd55303ae8affae53d3d0d7ec6",
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/rank/current_elo.csv"
+    },
+    "rules.json": {
+      "sha256": "dd9d689de1a61ea1fbca448d685b16ffa365f4914797e6c94f492c61e24ae5e3",
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha-mahjong-league-content/08dc3b425dfea93e3caa5f4951019eb33e696157/events/sdu-mcr-team-semifinal/rules.json"
+    },
+    "team-ranking.json": {
+      "sha256": "9e133f56466e7e16935be65f0a2010e28e8ed97064722d3b7492c5b8ce1be1da",
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha-mahjong-league-content/08dc3b425dfea93e3caa5f4951019eb33e696157/events/sdu-mcr-team-semifinal/team-ranking.json"
+    },
+    "teams.json": {
+      "sha256": "f38f7ee083f3c2bc35a5ffb9030f7295771139b5693d13a1a90eae53c8db01fd",
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha-mahjong-league-content/08dc3b425dfea93e3caa5f4951019eb33e696157/events/sdu-mcr-team-semifinal/teams.json"
+    },
+    "session-history_20260107.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/session/history_20260107.json",
+      "sha256": "c8e3d50cf62f527024775010a2f88ea269d6dc52fb2f38cd6509a3440e0a683f"
+    },
+    "records/EE9fB1K9.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/EE9fB1K9.json",
+      "sha256": "f438292abf823bcb9af91b5de3fcb6a947f151702e359de150e1dba29b820a6a"
+    },
+    "records/W8yahqDC.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/W8yahqDC.json",
+      "sha256": "38212cc1d55782bbc6162fcef1d37cddb56ec72d2d560bdad1f4ff6fc316d91d"
+    },
+    "records/5dyW6Nsp.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/5dyW6Nsp.json",
+      "sha256": "b9e18a5940be085361de43b8773d970969753255f9db5df8f794fee0900850fe"
+    },
+    "records/dTbM91n0.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/dTbM91n0.json",
+      "sha256": "dd5c914faea3e5e982797c2bfa86b6dd09400392925143e9a14bac54d93b322f"
+    },
+    "records/4n9iKNaz.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/4n9iKNaz.json",
+      "sha256": "961d59fe6c61faa0cc844b2a61e3973c4c8e17d566ae315c9f1fe5db8beeac1d"
+    },
+    "records/cbnZN0uT.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/cbnZN0uT.json",
+      "sha256": "463dd6c3948047a1f971b60325a42df2db46d26eb2aef1ded87cad58a4363c15"
+    },
+    "records/pZD5TVFn.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/pZD5TVFn.json",
+      "sha256": "28043aad6227af091ca5b5ba61bc3303f56ae665523547c09d02166ef91e2d26"
+    },
+    "records/Yg2JUinn.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/Yg2JUinn.json",
+      "sha256": "ae6d3959dea0d6604d710c2b50e57dbb8f4cdf44d5a7483cd96b47bdad62e713"
+    },
+    "records/wepFnpBh.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/wepFnpBh.json",
+      "sha256": "12505049508922584b61cd1fac808207867b46533637d70c3c410d623fdd0c5d"
+    },
+    "records/2BqPC8Ls.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/2BqPC8Ls.json",
+      "sha256": "3ffaee36550a22a9e026ddc900f4254d82dc75aa766c1414a8709516a05ad644"
+    },
+    "records/Rs8MQDrp.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/Rs8MQDrp.json",
+      "sha256": "99a94eb61ee913515f3af2c98dd96843a33d62d2056d33d617d228c9dcceb4b5"
+    },
+    "records/ie463EBG.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/ie463EBG.json",
+      "sha256": "f50b75a0208227ad73285d6761d60a4c72c6b233063e76525b2b467440828c97"
+    },
+    "records/H1PWtTGG.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/H1PWtTGG.json",
+      "sha256": "4cea222145869686fa20dce416e72307e195ab1103bc49f58827fa016d6f0c4d"
+    },
+    "records/MukzMa1G.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/MukzMa1G.json",
+      "sha256": "523d42f2adc43dded12382294d2c69278f42d555324e3eaf640562818830255d"
+    },
+    "records/Q7Pj0N1e.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/Q7Pj0N1e.json",
+      "sha256": "3454536070acedadb2cf8e630405e359254592c45ecfc43cdfb2b8bc5150141a"
+    },
+    "records/588GkarT.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/588GkarT.json",
+      "sha256": "13d3429425d3ca213de3f6b34c65939a60f409fde86019a79d39cef24b114ad6"
+    },
+    "records/M2xCGQ2s.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/M2xCGQ2s.json",
+      "sha256": "7a5815830c59cb7e9ab76157322da5f26abb5d7234fd475bcf4f4b783fd7bada"
+    },
+    "records/GB6rWFCA.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/GB6rWFCA.json",
+      "sha256": "41ec4bef3ca4a7e4f192d1ec98fbc3e261d128da45241083a6234389230a9c0f"
+    },
+    "records/6WBJz9Kj.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/6WBJz9Kj.json",
+      "sha256": "3dc06379e7a4aa88382230ef043e82fb1990686e4a045a94b3888ba1be609ba7"
+    },
+    "records/B9Pkegn7.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/B9Pkegn7.json",
+      "sha256": "312f99644eb5afb8eabeecd1db3d155b060c529b8ca643095f48a59e25cebc25"
+    },
+    "records/K6hgvwqp.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/K6hgvwqp.json",
+      "sha256": "aa23c3ce3f0b976cbccfd2add2131f82f9b41778d8ae4257e2eccdcdae83e308"
+    },
+    "records/DNkX2a5w.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/DNkX2a5w.json",
+      "sha256": "7a49452372a5c73ca6af37e7de34dc7e9ce34bdd010d99072b7e00f56e3b4d57"
+    },
+    "records/W9gFgbuA.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/W9gFgbuA.json",
+      "sha256": "2a2bfb678ee2e009360cc17d006242185485fe22583cabc547524798365eab0d"
+    },
+    "records/4ZwodfxF.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/4ZwodfxF.json",
+      "sha256": "33f719adaad9da07e9c2d44d37394ae2894cafc3d955a03aaf27545f6dd5caac"
+    },
+    "records/i76nn4y8.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/i76nn4y8.json",
+      "sha256": "1c4bd6361fb373ab0a1b185cdc6eae9afced8091d549f2e56260a434421ade01"
+    },
+    "records/1UNDN27w.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/1UNDN27w.json",
+      "sha256": "423e7ffe9232100b297cfa7f5ee9559c965d35131508101612e0f5ff7a54537f"
+    },
+    "records/mCgPRQWP.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/mCgPRQWP.json",
+      "sha256": "798a791903563fa73bd8a65bfde61c233b7e72484fc7066294125970c586c65d"
+    },
+    "records/BfXyxztA.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/BfXyxztA.json",
+      "sha256": "7cafa7d6f91b4ecbd4ca0e1e8da14ab3ae21909c3820cdc0224d68abe03be65f"
+    },
+    "records/1VVJHQRo.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/1VVJHQRo.json",
+      "sha256": "78491769d76d6398eab85ce8b7419da005b91e048f0aa10e96c7470e1f2cb262"
+    },
+    "records/YTpPo193.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/YTpPo193.json",
+      "sha256": "4a9061a795dd1185978e13730f1ac02d2471e9d5b12eca3105a54d29268fd300"
+    },
+    "records/Bgf3tN2M.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/Bgf3tN2M.json",
+      "sha256": "fdbb2d203d3accaf29d601577af604c2e964b97f61e267af8b34c9b1dc183116"
+    },
+    "records/xHu6e7Qo.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260107/xHu6e7Qo.json",
+      "sha256": "04c2a1a26daa40f3ad59b4cbcaa39592fe4c725d575b57b4bdfd8431f8eb0e5b"
+    },
+    "player-wuxia.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/player/A6F2TJZs.json",
+      "sha256": "e14029d3d588ed8cb172bedce470626b99ebe14c47aa35926a6e4e95bc2fee50"
+    },
+    "session-history_20250915_20250918.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/session/history_20250915_20250918.json",
+      "sha256": "c421e4924dcf95451910257b5ae14d7555aa94ba5d39c193c029be4479934882"
+    },
+    "records/RxWEBL1j.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/RxWEBL1j.json",
+      "sha256": "cb7afd98c3467fa8fbab4e138a3bce552c7d83346b1326154708afc8fd27163d"
+    },
+    "records/Z3WSJEL4.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/Z3WSJEL4.json",
+      "sha256": "1bb2ac6061cabc77a8dcacf0bb9d0ad9bd17115055055077cba7141d94abeef1"
+    },
+    "records/m0wznQ7y.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/m0wznQ7y.json",
+      "sha256": "7330fa1eb55df9d8176b4a7ee26a7242c2b806a890eac91b68fedcecf024161d"
+    },
+    "records/6bZBmFLy.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/6bZBmFLy.json",
+      "sha256": "6f28a1a6607a8b1accf07851fe96770db0dc0fe989ca7a7056ccfeb8720f2f1d"
+    },
+    "records/iCag0ajb.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/iCag0ajb.json",
+      "sha256": "592e1a50facb7d0668a1dc2f4786b7a9837f7552f9525dae07372c536e9418de"
+    },
+    "records/HUZ1fxVF.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/HUZ1fxVF.json",
+      "sha256": "54dd63dccf41a4f2851db6a5746cdfbf699cdba7184036dca738d942e6d7c5ae"
+    },
+    "records/UYeeyJ3C.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/UYeeyJ3C.json",
+      "sha256": "f14f96ec39c8acd53980c936a0421630c7b6b9b034cd6d8202ec0cdfeab1f74d"
+    },
+    "records/xQu6aais.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/xQu6aais.json",
+      "sha256": "4e7499fb0fd8c65abadacd9e1cc377951a3a73a0dce20686420f356b3bf33b42"
+    },
+    "records/9qURMW8Y.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/9qURMW8Y.json",
+      "sha256": "6867f770b6a502277f7a6ec2c36a0d5fe9e63eadeac4937142c365b8e7999655"
+    },
+    "records/8yfeGLgW.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/8yfeGLgW.json",
+      "sha256": "74085493b1a4e8663e6aa7fd055628883489a8ac4a367d73be697bfef2c31bab"
+    },
+    "records/4Bcdr2Fy.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/4Bcdr2Fy.json",
+      "sha256": "d02e6595d7ca037f3147f961bc5d17b83f198a8bfaf193bea991e99cf7426b78"
+    },
+    "records/E9eRQYN6.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/E9eRQYN6.json",
+      "sha256": "69e90d0c4936a5d7f4d31905d36a5da0fc7e9eb60b33316eb6c08ce55060746e"
+    },
+    "records/LMuhEtXA.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/LMuhEtXA.json",
+      "sha256": "8efd39712086fa230554d033eb4407166f41a3bfac5ee07112005be4953f5e92"
+    },
+    "records/qzBpzvBs.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/qzBpzvBs.json",
+      "sha256": "893a162eb20df9b60159cc5ff04cfcf716c35291f3d30a2b23f97b433529fccf"
+    },
+    "records/QP3NDxXL.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/QP3NDxXL.json",
+      "sha256": "c327708401f3abdcbd954fd02e2cb1d3c10d8d89f2212eebc5d67264a4ca3114"
+    },
+    "records/ocu4br7J.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/ocu4br7J.json",
+      "sha256": "fd8fda837cbe49223ebb7f5ed9db89180af9f70e42dcd348473602705e64f55c"
+    },
+    "records/aqATubff.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/aqATubff.json",
+      "sha256": "161edb8942ef12e31b748cddc89fec1d9ae0941b50ca89f3f1e17b3c7290b9b4"
+    },
+    "records/A6Eq1PLy.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/A6Eq1PLy.json",
+      "sha256": "5dd4fed9217c4625093c1bcf82247cabb643d27460bd5d8e719c390a47f81626"
+    },
+    "records/Wso5rx7U.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/Wso5rx7U.json",
+      "sha256": "c44549fe27071a050c0cd8911816796347174f28ee8cff07ff464e6971a7698b"
+    },
+    "records/GL2DFYE8.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/GL2DFYE8.json",
+      "sha256": "64c13bbce8c17b698b03295b36df730ec23130469738663501977fbd4c6478ba"
+    },
+    "records/8AiMoh0s.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/8AiMoh0s.json",
+      "sha256": "dd3cb92b8f56bfb59e99650782056a450423de2cd59f448c663b42d2d2812468"
+    },
+    "records/nE7ahoCy.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/nE7ahoCy.json",
+      "sha256": "6be752e9c423ea17672cee1999b7a5f83c8980ab7b384555e2a6b48a30d81872"
+    },
+    "records/SMwH8KFM.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/SMwH8KFM.json",
+      "sha256": "97021c1efe3ccf297ff89f24a8320cab66ccef62559119b46e83ca92ef0d4b64"
+    },
+    "records/LeP92ZWM.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/LeP92ZWM.json",
+      "sha256": "12674e3975af71b89a000a336192dd8d5b1118d307578e4b1ae15533b1972a60"
+    },
+    "records/r2eJWhc3.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/r2eJWhc3.json",
+      "sha256": "c3d406d577958a6c3245c1c367ecbfe335a0b48cb0bb0ac36cf10cf1eec6f5f7"
+    },
+    "records/QRnocwa3.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/QRnocwa3.json",
+      "sha256": "775bd06896d1af4bf59ae36f794ccbe13742312b02be21d0f32320fc57f11149"
+    },
+    "records/bVtRvGgy.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/bVtRvGgy.json",
+      "sha256": "3cdafc5955d9c02791e4031c11a115f2eb8b360d95b583b8a899df77ff077d87"
+    },
+    "records/Rojp1PmS.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/Rojp1PmS.json",
+      "sha256": "e08556896d14d4670e95f1d709593dd7c33170fc2a2a40bcf23c32fb2faeb83d"
+    },
+    "records/rXfUHKRX.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/rXfUHKRX.json",
+      "sha256": "da1a76121cf21da24af5103e28597eb2446a146e4e3da3a299f0fff23a1e651c"
+    },
+    "records/NjHJg8qh.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/NjHJg8qh.json",
+      "sha256": "01811822691d9a32436ed5f7b9bf2cac7c7e419c68162b0f496bc5941e588599"
+    },
+    "records/CqKot8es.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/CqKot8es.json",
+      "sha256": "1c342adc6aa99ecd1135bc17ac23dded5b52da6b69d41c1055563136ec123c9f"
+    },
+    "records/Ts6rx24Y.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20250915_20250918/Ts6rx24Y.json",
+      "sha256": "4259a268833cfda5f96eb18e8acab0d95d2771865c97c7da5d10f327cc305e3f"
+    },
+    "player-sdmt.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/player/XZE4kPHS.json",
+      "sha256": "9250372bb70da380132e1a3a224a4c3e4d41be30bf36f8e1fa82948f0df3a9a8"
+    },
+    "session-history_20260105.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/session/history_20260105.json",
+      "sha256": "8d1e7e0be2530757eb5b41d5665394d9b4ab576f49558a2a023db5f0f1782a1e"
+    },
+    "records/0g3txJ4s.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/0g3txJ4s.json",
+      "sha256": "9c950e859dfad7410b479a2ce9770de5bd82983d3be3c26bc92e3848b192a6f4"
+    },
+    "records/AsDfE7ge.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/AsDfE7ge.json",
+      "sha256": "fd440689073f9008488388c0b7156abfc270d1fc121801a35fef78db571f8035"
+    },
+    "records/bb9KW1ab.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/bb9KW1ab.json",
+      "sha256": "a95cd7dcc8525abbf4605e82befb77f47ac805f5d4b69f97285be561bbd9a3aa"
+    },
+    "records/RvdpmWXc.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/RvdpmWXc.json",
+      "sha256": "39c3a2123af537bfabcb5340e5bc61997afe40730df62ccfe703cd6b205a1fa5"
+    },
+    "records/WnUBvMEv.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/WnUBvMEv.json",
+      "sha256": "33152dad54cf96c0376c0880fa12f9d2041d7375201dc2b9383c0df0336714b4"
+    },
+    "records/R3q2gM4a.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/R3q2gM4a.json",
+      "sha256": "568b1065988ce00fd2e0e8085df8561331280557559dc15be39c9e6a947115c7"
+    },
+    "records/VvFP2bpk.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/VvFP2bpk.json",
+      "sha256": "3bf0a4111f3602d07efccb87e30a11f168a6c73df9facbf26bf321d5b7d9131c"
+    },
+    "records/uZrKVbGs.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/uZrKVbGs.json",
+      "sha256": "b74e8a1117937477f49e2f8cbfe04560861816c5edbbef0c6bf50faf5101964e"
+    },
+    "records/4ybmr07g.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/4ybmr07g.json",
+      "sha256": "e3a355efc9446f4400641c85dd79c2ddd50a3fc88f6d1e411f039378c0a3ad20"
+    },
+    "records/06mR4qzd.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/06mR4qzd.json",
+      "sha256": "f1c0078b250cb4df6ea462aeac072298a1d244f6de37bf9bdf03120a219c4ee1"
+    },
+    "records/kkDYWWQw.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/kkDYWWQw.json",
+      "sha256": "8c5fa2742a2bc7e249439534f183dbb2cfd258094e9824e90f1a77ceac0a2eb6"
+    },
+    "records/XxWKf9ag.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/XxWKf9ag.json",
+      "sha256": "76e34242c7d88301e99ea0da1220219c013e03e9e7990d442a47f117eb97cd09"
+    },
+    "records/Tz0sh8F0.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/Tz0sh8F0.json",
+      "sha256": "255be83f72ea25ed0a0db252ec4bf499fd4fa964cfe601229053d196aab9ea42"
+    },
+    "records/P6mV8P08.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/P6mV8P08.json",
+      "sha256": "85d632d147bd0b0aeb426978de6c5abc626f648d86bd0fef9765b96dbb0fec2d"
+    },
+    "records/f36VzUDE.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/f36VzUDE.json",
+      "sha256": "5321d68906d324d826dea58581a5a993cb3bbeb6cbd42dfb2498247de3cf9a9c"
+    },
+    "records/DSEzPsMS.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/DSEzPsMS.json",
+      "sha256": "cc45c6a9c362de3e876782ada8557a822274bd91b62209a6769573b58e71bec5"
+    },
+    "records/pcDeJAtq.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/pcDeJAtq.json",
+      "sha256": "90f3efdfbfa8fc2385a63003146482abce672bf30ddbe17b1d81cad0a19a3f1e"
+    },
+    "records/danCe9of.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/danCe9of.json",
+      "sha256": "f2426d722464806e99d3d036e99d301f14914a3fd48a3821ae70e745b864632b"
+    },
+    "records/WzCC5TYY.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/WzCC5TYY.json",
+      "sha256": "1d3cf1c29868645c04bcbbb57bdac6357484c365a0bbcce8afa2b16315254903"
+    },
+    "records/MYqP51ZJ.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/MYqP51ZJ.json",
+      "sha256": "4c3cb4b5529a87a3397882d102ea155c2acc5a8b254f15cb2eb4bc04f5c76b66"
+    },
+    "records/TncmdLGj.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/TncmdLGj.json",
+      "sha256": "1693d6562c75fa19c8e5232ae8275bbc853cc4e627b0cd909700b1b828bab45b"
+    },
+    "records/DwGuUXNW.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/DwGuUXNW.json",
+      "sha256": "2ceb2de5837031df6c7a7f8d2c5cb0957fdea44a535ceb435e116222c3a525d5"
+    },
+    "records/p0ndd0ck.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/p0ndd0ck.json",
+      "sha256": "07a02e4538b1a15dd10f92d3137e6a14c7872caf3fa0005f4f2e1b57044e09ad"
+    },
+    "records/b1ZZuZia.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/b1ZZuZia.json",
+      "sha256": "26865671ec56e496abb4aa7ee730c2cdc90f65f3acbae351778f70033e0e0c17"
+    },
+    "records/HPE6Lftm.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/HPE6Lftm.json",
+      "sha256": "b0c16484efbc01e0027ddb0fadbeb495035a891aabc5bc2e857fcbcfbca5e0e5"
+    },
+    "records/Pd1Utz5p.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/Pd1Utz5p.json",
+      "sha256": "9947125d852a85db6c7402ef94fa1ed9f842277560a1c715d0a423ddb1408257"
+    },
+    "records/nRchqzb8.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/nRchqzb8.json",
+      "sha256": "4490519d72e7d43d94da1c089b4d13936d18b89f70da62978f6f97da22d3f111"
+    },
+    "records/LqnF2XZG.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/LqnF2XZG.json",
+      "sha256": "f612e7306d4298b464d4904fd0ec5e2cc43e33b23d3119734288ce3e1c6d16eb"
+    },
+    "records/c8L5c9Na.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/c8L5c9Na.json",
+      "sha256": "73fd63f9900f8b7fd1a4901a95bc5db5170225e2b65b8133f6abac953f38fd9d"
+    },
+    "records/MbUCZLHz.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/MbUCZLHz.json",
+      "sha256": "b90a6740e6d7e8fed2b1d18d700a16cd2cdfab5a22dec1ff1eaad39540a4466f"
+    },
+    "records/34oqWTPy.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/34oqWTPy.json",
+      "sha256": "9e71983614604947e3f2482b1a0cdbc52df870dd5b8eff8bf8533dc2ea30c82f"
+    },
+    "records/1A5RsxtC.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260105/1A5RsxtC.json",
+      "sha256": "5cf181cd364c652023ceaa7990916b7e7493fb6385f889086ce2856a870aa633"
+    },
+    "player-zumgze.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/player/L5WHYd7E.json",
+      "sha256": "ebb29d553691f9681d82b6f4e984872dfe59ce39a73bd37dcdd58bca022ebcf3"
+    },
+    "session-history_20260108.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/session/history_20260108.json",
+      "sha256": "87b08131e6cb6947a02a8fd53a89b0b050bc489b7e5ab3c381b9ac3a1e06f587"
+    },
+    "records/GQUiSwUX.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/GQUiSwUX.json",
+      "sha256": "073614f4e7f6646a0df68e8dff8903795013dccd0fbbd90f57fcde7022b4733d"
+    },
+    "records/fQzpkTzN.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/fQzpkTzN.json",
+      "sha256": "6f0ff28a35d6d610c3b403caea0bc5d5423e28502469ec2b6b63df0b2a93bb42"
+    },
+    "records/aYeQMdvQ.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/aYeQMdvQ.json",
+      "sha256": "676a176c3802cea355596f29b5299b34a84377b83e36e7fb74e8bd9572b6ec1e"
+    },
+    "records/1siqrVyj.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/1siqrVyj.json",
+      "sha256": "6d1583c03aa9cd771b411b17646f1d036114938f47fc9cd095445be24b73ccc4"
+    },
+    "records/RxTFGzWf.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/RxTFGzWf.json",
+      "sha256": "4557b1e0f9d68436694fa2b415994ec4b13bbbb65ad8af0390a971b04bbebb77"
+    },
+    "records/hsGAooi4.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/hsGAooi4.json",
+      "sha256": "588999caf419f6ee4828b59eed4a11485ccc761216c8792db6f1b1a059336409"
+    },
+    "records/1DXcPnBy.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/1DXcPnBy.json",
+      "sha256": "21acdace57415d51624ad87b7bf2d0c467cb50116df9f94e38a5cbeeccb9f429"
+    },
+    "records/DAy8VFFw.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/DAy8VFFw.json",
+      "sha256": "95b0ca0f15e9ecdae23650b2baf4818863c9aae5fe016cbdb47dde1578f31cec"
+    },
+    "records/qrCFd5q7.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/qrCFd5q7.json",
+      "sha256": "fa9c133b2e6fbf744c2a07a87145787c865873a527e063027cc6719b5e7af119"
+    },
+    "records/GGXkqRLd.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/GGXkqRLd.json",
+      "sha256": "90dfcae692d9e4429cd364bef1075fb2c9a1cc031726ffe8512b44b401a2f5e6"
+    },
+    "records/urKrSLJA.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/urKrSLJA.json",
+      "sha256": "a979c912342f19c9a3d7bd5d7a062dc3d23df4962ede354889b0cbe0835fc4e5"
+    },
+    "records/p63a2yAx.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/p63a2yAx.json",
+      "sha256": "8ceb1e88de8390902c47c2c665a28fe1c3b995e63cf075680120e7d085514912"
+    },
+    "records/V7iCWcJ2.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/V7iCWcJ2.json",
+      "sha256": "4dc13251aec9166ea5a91b449698f25855cb7dc3a6917ce3f67e23d086d184ba"
+    },
+    "records/txtxBoka.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/txtxBoka.json",
+      "sha256": "aa264e0956ddc6444b69d86129e12a2665640f8b9b164095b9f6de13af5ff170"
+    },
+    "records/wC3n9sdy.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/wC3n9sdy.json",
+      "sha256": "4a58e762fe244e1b39e36e1507d9eca9d7c189d0fe36f37be5d13a9cf270153f"
+    },
+    "records/kAJK9g4G.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/kAJK9g4G.json",
+      "sha256": "ab50d581cce5fd43404ec9b793170affc46f3cda55050d479d35e1da194271e3"
+    },
+    "records/T3kcn1hC.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/T3kcn1hC.json",
+      "sha256": "c4cb33655ba28a48d1eea26ec1a2c34a1531869abc4e03ea8b973d7bc95db9bb"
+    },
+    "records/AHdynjQi.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/AHdynjQi.json",
+      "sha256": "1b3e41975172d4e90b0067b28cc22faa7b17454e992319070df0e8698dd63930"
+    },
+    "records/uBFRHcMx.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/uBFRHcMx.json",
+      "sha256": "976b0417e750a0bbbf82e13aa8042c9c9c59fef9011012a2f3e0d86a49d9aac5"
+    },
+    "records/gQmJVsps.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/gQmJVsps.json",
+      "sha256": "bd5393894e488ef881640506428ac6165c66ca7e567aae4efa61660db943871a"
+    },
+    "records/2qyDaoAk.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/2qyDaoAk.json",
+      "sha256": "da0acabc2a7f5f7a6bb363504438c4e31d5e8db484cab76814eb344158ba627c"
+    },
+    "records/7WHio2NV.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/7WHio2NV.json",
+      "sha256": "176cc07c0b29e0528ed1d58c43f4084506f40de71094b81709899e66db6e91ed"
+    },
+    "records/RfGUGusa.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/RfGUGusa.json",
+      "sha256": "f68f7be00c013b77d1c3bf341c027ad7a0f9315b2a7fe287ed545db6f452033c"
+    },
+    "records/mYat9SVH.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/mYat9SVH.json",
+      "sha256": "95b7de3d2eff3e8fa6bdc70d1a5fcdc6a7b6670c716e6182a1cbaaf566bc3a15"
+    },
+    "records/Xu3sX436.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/Xu3sX436.json",
+      "sha256": "89a96c0c65e23416acae498d898948397ff7107357c1aea2571a339264eab7bb"
+    },
+    "records/w7VZV4MG.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/w7VZV4MG.json",
+      "sha256": "421ae747ce7f15f990bd5dc95d53e15b5d2e87dc9b797f49e22caace663bde06"
+    },
+    "records/nKVufKpm.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/nKVufKpm.json",
+      "sha256": "150cbcf61972a2aa18384dd978c6f286d9dfb1a1d87e2a3c1bff36b6378ccb12"
+    },
+    "records/EVt50PgF.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/EVt50PgF.json",
+      "sha256": "4df20e272a61956df6d851e3c05853f8cb37edb99e4a7bda95f321820807a41e"
+    },
+    "records/STJc5sbY.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/STJc5sbY.json",
+      "sha256": "3b7f380eba498a303e8948f30e5819c7fafdb6848faa5366ef7939cbecee8338"
+    },
+    "records/1jNyCe6R.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/1jNyCe6R.json",
+      "sha256": "de5b0dda4fd735acbcc813130dee4b581f2543736cbf580a6f1b401c6582730b"
+    },
+    "records/TojXA4Vd.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/TojXA4Vd.json",
+      "sha256": "53a7e8d1bfe3759507e7462327f37c1a042e2e387f7b58457b396ad74f5f1fa4"
+    },
+    "records/8pz8Xxtf.json": {
+      "url": "https://raw.githubusercontent.com/tziakcha-stats/tziakcha_records/324968d5f0176597b3d07ff090a3b9146a86c56b/records/history_20260108/8pz8Xxtf.json",
+      "sha256": "e46d36f89df90e3567a9236af8a00d9c32395d5b4300080b6526f95e7be7e73f"
+    }
+  }
+}

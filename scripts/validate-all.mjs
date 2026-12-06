@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +16,16 @@ const testFiles = [
   "tests/simulation.test.mjs",
   "tests/reviewTraining.test.mjs",
   "tests/performanceWorker.test.mjs",
+  "tests/rulePacks.test.mjs",
+  "tests/productMode.test.mjs",
+  "tests/imageInput.test.mjs",
+  "tests/visionTemplates.test.mjs",
+  "tests/imageRecognition.test.mjs",
+  "tests/cameraCapture.test.mjs",
+  "tests/sessionReplay.test.mjs",
+  "tests/pwaDataCenter.test.mjs",
+  "tests/releaseAudit.test.mjs",
+  "research/mcr/test_hand_input.mjs",
 ];
 
 const sourceFiles = [
@@ -40,6 +50,34 @@ const sourceFiles = [
   "src/mahjong/training.mjs",
   "src/mahjong/storage.mjs",
   "src/mahjong/cache.mjs",
+  "src/mahjong/rulePacks.mjs",
+  "src/mahjong/productMode.mjs",
+  "src/mahjong/exampleScenarios.mjs",
+  "src/mahjong/imageInput.mjs",
+  "src/mahjong/tileCorrection.mjs",
+  "src/mahjong/visionTemplates.mjs",
+  "src/mahjong/imageRecognition.mjs",
+  "src/mahjong/imageCanvasAdapter.mjs",
+  "src/mahjong/cameraCapture.mjs",
+  "src/mahjong/captureSession.mjs",
+  "src/mahjong/sessionLog.mjs",
+  "src/mahjong/sessionReplay.mjs",
+  "src/mahjong/sessionStats.mjs",
+  "src/mahjong/pwa.mjs",
+  "src/mahjong/dataCenter.mjs",
+  "src/mahjong/version.mjs",
+  "src/mahjong/releaseAudit.mjs",
+  "scripts/serve-static.mjs",
+  "scripts/release-audit.mjs",
+  "scripts/build-static-release.mjs",
+  "research/mcr/play.mjs",
+  "research/mcr/tile_art.mjs",
+  "research/mcr/hand_input.mjs",
+  "sw.js",
+];
+
+const projectFiles = [
+  "manifest.webmanifest",
 ];
 
 let passed = 0;
@@ -49,7 +87,12 @@ const startTime = Date.now();
 
 function run(label, command) {
   try {
-    execSync(command, { cwd: root, stdio: "pipe", timeout: 120000 });
+    const options = { cwd: root, stdio: "pipe", timeout: 120000 };
+    if (Array.isArray(command)) {
+      execFileSync(command[0], command.slice(1), options);
+    } else {
+      execSync(command, options);
+    }
     passed += 1;
     console.log(`  PASS  ${label}`);
   } catch (err) {
@@ -76,6 +119,16 @@ for (const file of testFiles) {
   }
 }
 
+console.log("\nMCR reference checks:");
+if (process.env.TINGJING_MCR_PYTHON) {
+  run("MCR native scoring regression", [
+    process.env.TINGJING_MCR_PYTHON,
+    "-m", "unittest", "discover", "-s", "research/mcr", "-p", "test_*.py",
+  ]);
+} else {
+  skip("MCR native scoring (set TINGJING_MCR_PYTHON to enable)");
+}
+
 console.log("\nSyntax checks:");
 for (const file of sourceFiles) {
   if (!existsSync(resolve(root, file))) {
@@ -86,6 +139,16 @@ for (const file of sourceFiles) {
 }
 
 console.log("\nProject files:");
+for (const file of projectFiles) {
+  if (existsSync(resolve(root, file))) {
+    passed += 1;
+    console.log(`  PASS  ${file} exists`);
+  } else {
+    failed += 1;
+    console.log(`  FAIL  ${file} (not found)`);
+  }
+}
+
 if (existsSync(resolve(root, "package.json"))) {
   passed += 1;
   console.log("  PASS  package.json exists");

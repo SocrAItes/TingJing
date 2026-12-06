@@ -125,7 +125,7 @@ export async function runSimulationAsync({
         executionMode: "cache",
         fallbackReason: null,
         durationMs: 0,
-        result: { ...cached, fromCache: true },
+        result: { ...cached, durationMs: 0, fromCache: true },
         errors: [],
         warnings: ["本次结果来自缓存。"],
       };
